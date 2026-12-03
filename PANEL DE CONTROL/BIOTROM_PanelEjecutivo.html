@@ -62,7 +62,7 @@ const par=D.par||{};_mpMeses=+par.meses||_mpMeses;_mpCrecimiento=+par.crec||_mpC
 const fd=t=>t?new Date(t).toLocaleDateString("es-AR"):"";const fh=t=>t?new Date(t).toLocaleString("es-AR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
 const el=id=>document.getElementById(id);
 if(el("mp-stock-fecha"))el("mp-stock-fecha").textContent=D.stk?"Stock MP al "+fd(D.stk):"Stock MP sin fecha";
-if(el("mp-horizonte-lbl"))el("mp-horizonte-lbl").textContent="Proyección "+par.meses+" "+(par.und||"m")+" · Seg. "+par.seg+" "+(par.und||"m")+" · +"+par.crec+"% crecimiento · Colchón MP "+par.col+" m";
+if(el("mp-horizonte-lbl"))el("mp-horizonte-lbl").textContent="Proyección "+par.meses+" "+(par.und||"m")+" · Seg. "+par.seg+" "+(par.und||"m")+" · +"+par.crec+"% crecimiento · Colchón MP "+par.col+" m"+" · Cajas en la compra: "+(par.cj?"Sí":"No");
 if(el("sp-quiero-lbl"))el("sp-quiero-lbl").textContent="MP según MAESTRO: proyección "+par.meses+" "+(par.und||"m")+" · seg. "+par.seg+" "+(par.und||"m")+" · +"+par.crec+"% crecimiento";const inf=el("mp-maestro-info");if(inf){inf.style.display="";inf.innerHTML='🔗 <b>Datos tomados del MAESTRO → PEDIR MP</b> (mismo cálculo: plan de producción, ensambles, cajas, stock y reservas a OF). Para cambiar proyección, seguridad o stock se hace en MAESTRO. Actualizado: <b>'+fh(_mpMaestroTs)+'</b> · '+rows.length+' MP · <a href="#" onclick="cargarMPdeMaestro();return false" style="color:var(--cyan)">↻ releer</a>'}
 ["mp-ctl-files","mp-ctl-params"].forEach(i=>{const e=el(i);if(e)e.style.display="none"});
 initMPPlan();return true}catch(e){console.warn("cargarMPdeMaestro:",e);return false}}
