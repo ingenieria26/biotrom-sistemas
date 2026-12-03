@@ -935,7 +935,7 @@ function renderParams() {
 let RES = null;
 function calcular() {
   computeAuto();
-  const V = DB.ventas, S = DB.stock || {}, B = DB.baules || { C: {}, Pb: {} }, T = DB.calc || {}, PR = DB.prod, MPS = DB.mp || { s: {}, d: {} };
+  const V = window.BiotromReemplazos ? BiotromReemplazos.fold(DB.ventas) : DB.ventas, S = DB.stock || {}, B = DB.baules || { C: {}, Pb: {} }, T = DB.calc || {}, PR = DB.prod, MPS = DB.mp || { s: {}, d: {} };
   const g = par('g') / 100, i = par('i') / 100, P = par('P'), Pmax = par('Pmax'), fset = par('fset') / 100, Qmax = par('Qmax');
   const L0 = par('L0') / MES, L1 = par('L1') / MES;
   // venta anual promedio y desvio mensual
@@ -1356,6 +1356,7 @@ function abrev(root) {
   abrev(document.body);
 })();
 </script>
+<script src="../assets/biotrom-reemplazos.js"></script>
 <script src="../assets/biotrom-tema.js"></script>
 </body>
 </html>

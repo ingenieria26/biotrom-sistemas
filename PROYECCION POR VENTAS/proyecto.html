@@ -234,7 +234,7 @@ function pronProd(y, meses, S, g0, fut, H) {
   return { s12, sp, Lv, sd, g, gp, F, fH: sum(F.slice(0, H)), band: 1.28 * sd * Math.sqrt(H), nv, conf };
 }
 function calcular() {
-  const H = PREF.h, V = D.v, meses = serieMeses(), T = meses.length;
+  const H = PREF.h, V = window.BiotromReemplazos ? BiotromReemplazos.fold(D.v) : D.v, meses = serieMeses(), T = meses.length;
   const serie = m => { const o = asObj(m); return meses.map(x => (o[x.i] || 0) * x.esc); };
   const prods = [];
   for (const [k, m] of Object.entries(V.m)) { if (excluido(k)) continue; const y = serie(m); if (!sum(y)) continue; prods.push({ k, y, desc: (V.desc && V.desc[k]) || D.stkDesc[k] || '' }); }
@@ -693,6 +693,7 @@ const _r = render; render = function () { infoLinea(); _r(); };
   calcular(); $('#app').style.display = 'block'; render(); escucharStock();
 })();
 </script>
+<script src="../assets/biotrom-reemplazos.js"></script>
 <script src="../assets/biotrom-tema.js"></script>
 </body>
 </html>

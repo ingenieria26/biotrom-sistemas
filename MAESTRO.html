@@ -2653,6 +2653,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 })();
 </script>
 <script src="assets/biotrom-tema.js"></script>
+<script src="assets/biotrom-reemplazos.js"></script>
 <script id="mx-ventas-nube">
 /* ===== Ventas desde Stock y MP (nube): el MAESTRO usa las MISMAS ventas que el stock minimo / maximo y la compra de MP ===== */
 (function(){
@@ -2675,7 +2676,7 @@ function barra(){var cnt=document.getElementById("ppCount");if(!cnt||!cnt.parent
  var s=src();if(!VN){b.innerHTML='Ventas: <b>Excel</b> <span title="No se pudieron leer las ventas de Stock y MP">(sin conexión con Stock y MP)</span>';return}
  b.innerHTML='Ventas: <b>'+(s==="nube"?"Stock y MP":"Excel")+'</b>'+(s==="nube"&&INFO?' <span title="Mismas ventas que el stock mínimo, máximo y la compra de MP. Promedio anual de '+INFO.anios+' años">(hasta '+fecha(INFO.fmax)+')</span>':"")+' · <a href="#" id="mxVSw" style="color:#1565c0">'+(s==="nube"?"usar Excel":"usar Stock y MP")+'</a>';
  document.getElementById("mxVSw").onclick=function(e){e.preventDefault();try{localStorage.setItem(KS,src()==="nube"?"excel":"nube")}catch(x){}refrescar()}}
-function procesar(V){if(!V||!V.m||!V.nm)return;var an=V.anios||2,o={},n=0;
+function procesar(V){if(V&&window.BiotromReemplazos)V=BiotromReemplazos.fold(V);if(!V||!V.m||!V.nm)return;var an=V.anios||2,o={},n=0;
  Object.keys(V.m).forEach(function(k){var m=V.m[k],t=0;if(Array.isArray(m)){for(var i=0;i<m.length;i++)t+=m[i]||0}else{Object.keys(m).forEach(function(j){t+=m[j]||0})}o[nk(k)]=Math.round(t/an*100)/100;n++});
  VN=o;INFO={fmax:V.fmax,fmin:V.fmin,anios:an,n:n};try{localStorage.setItem(KC,JSON.stringify({f:Date.now(),V:o,I:INFO}))}catch(e){}
  refrescar()}
@@ -2705,7 +2706,7 @@ window._mxPublicarMP=function(){try{var p={};
 var LOG=null;
 function tieneCod(){var h={};plan().forEach(function(r){h[nk(r["Codigo"])]=1});
  try{var E=window.getEnsambles?window.getEnsambles():{};Object.keys(E).forEach(function(k){h[nk(k)]=1;(E[k]||[]).forEach(function(c){h[nk(c.cod)]=1})})}catch(e){}return h}
-function nuevos(){if(!LOG)return[];var h=tieneCod(),seen={},o=[];LOG.forEach(function(e){if(!e||!e.code)return;var k=nk(e.code);if(h[k]||seen[k])return;seen[k]=1;o.push({c:String(e.code).trim().toUpperCase(),d:String(e.desc||"").trim(),s:String(e.sistema||"")})});return o}
+function nuevos(){var F=(window.BiotromReemplazos&&BiotromReemplazos.faltantes)||[];if(!LOG&&!F.length)return[];var h=tieneCod(),seen={},o=[];F.forEach(function(f){var k=nk(f[0]);if(h[k]||seen[k])return;seen[k]=1;o.push({c:f[0],d:f[1],s:"Codificación"})});(LOG||[]).forEach(function(e){if(!e||!e.code)return;var k=nk(e.code);if(h[k]||seen[k])return;seen[k]=1;o.push({c:String(e.code).trim().toUpperCase(),d:String(e.desc||"").trim(),s:String(e.sistema||"")})});return o}
 function fila(c,d){return{Tipo:"PROD TERM",SF:1,Famil:c.slice(0,4),Codigo:c,Descripcion:d,Estado:"Pregunta",Venta:0,"Stock DPT":0,"Stock Proceso":null,"Dias Stock":0,"Maquina 1ra oper":null,"TpoSd CNC":null,"TpoSd MOD":null,MP:"","Codigo MP":"","Descripcion MP":"","Consumo UnitUario":0,_baseCU:0,"Necesidad de MP":0,"Pedir MP":0,"aumento de Ventas":0,"pz x caja":0,Stock:0,"stk var":0,"Stock Min 3 meses":0,"Cons mensual":0,"Stock.1":0,"alcance Meses":0,"Quiero Tener":0,"Unnamed: 28":0,Pedir:0,1350:null}}
 function chip(){var cnt=document.getElementById("ppCount");if(!cnt||!cnt.parentNode)return;var L=nuevos(),b=document.getElementById("mxCodChip");
  if(!b){b=document.createElement("a");b.id="mxCodChip";b.href="#";b.style.cssText="font-size:11px;font-weight:700;color:#6d28d9;margin-right:12px;white-space:nowrap;display:none";b.onclick=function(e){e.preventDefault();modal()};cnt.parentNode.insertBefore(b,cnt)}
