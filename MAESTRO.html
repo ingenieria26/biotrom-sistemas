@@ -1888,7 +1888,7 @@ function cajasUiBuild(){var anchor=document.getElementById("ppParamsLbl");if(!an
  w.innerHTML='Cajas a definir <input type="number" id="mxCajasN" title="Por cuántas cajas de cada familia se quiere fabricar (0 = sin cajas)" min="0" step="1" style="width:46px;padding:2px 4px;border:1px solid var(--border);border-radius:4px;font-size:11px;color:var(--cyan);font-weight:700;text-align:center;background:var(--surface)"><span id="mxCajasTxt" style="color:var(--text2)"></span>';
  anchor.parentNode.insertBefore(w,anchor);
  w.addEventListener("click",function(e){var b=e.target.closest("button[data-m]");if(!b)return;P.cm=b.dataset.m;saveP();cajasUiSync();cajasRecalc()});
- w.querySelector("#mxCajasN").addEventListener("change",function(){var v=parseInt(this.value,10);if(v>=0)P.cn=v;saveP();cajasUiSync();cajasRecalc()})}
+ w.querySelector("#mxCajasN").addEventListener("change",function(){var v=parseInt(this.value,10);if(v>=0)P.cn=v;saveP();cajasUiSync();cajasRecalc();setTimeout(function(){document.dispatchEvent(new Event("mx-eq"))},50)})}
 function cajasUiSync(){var w=document.getElementById("mxCajasPar");if(!w)return;w.querySelectorAll("button[data-m]").forEach(function(b){b.classList.toggle("active",b.dataset.m===P.cm)});var n=document.getElementById("mxCajasN");n.value=P.cn;n.disabled=P.cm!=="D";n.style.opacity=P.cm==="D"?1:.45;document.getElementById("mxCajasTxt").textContent=P.cm==="D"?"cajas por familia":"(las de cada familia)"}
 loadP();setMP();setPlan();cajasUiBuild();cajasUiSync();
 })();
@@ -2579,7 +2579,7 @@ function menuMas(){
 }
 function params(){var g=function(id,d){var e=$(id);return e&&e.value!==""?+e.value:d};return{p:g("ppProyNum",6),s:g("ppSegNum",6),c:g("ppCrecNum",20)}}
 function resumen(id,donde){var el=$(id);if(!el){el=document.createElement("div");el.id=id;el.className="mx-resumen";donde.parentNode.insertBefore(el,donde)}
-  var x=params(),cj=$("mxCajasPar"),cajas="cajas definidas";
+  var x=params(),cj=$("mxCajasPar"),cn=window.mxCajasModo?window.mxCajasModo().n:0,np=Object.keys(window.CAJAS_PT||{}).length,cajas=cn>0?"<b>"+cn+" caja"+(cn===1?"":"s")+" definida"+(cn===1?"":"s")+" por familia</b> ("+np+" producto"+(np===1?"":"s")+" con cajas)":"<b>cajas definidas: 0</b> (sin cajas)";
   var q=window._mxEqInfo?window._mxEqInfo():null,_ut=window._mxUnidadTxt?window._mxUnidadTxt():{n:"meses"};
   el.innerHTML=(q&&q.n?"Calculado con la <b>ecuación "+q.nombre+"</b> (resultados de Stock y MP del "+new Date(q.at).toLocaleDateString("es-AR")+"): Quiero tener = stock máximo, Pedir = a fabricar."
    :"Calculado <b>por ventas</b>: <b>Proyección "+x.p+" "+_ut.n+"</b> · <b>Seguridad "+x.s+" "+_ut.n+"</b> · <b>Crecimiento "+x.c+" %</b>"+(id==="mxResPlan"?" · "+cajas:""))+'<a data-par="1">Cambiar en PARÁMETROS →</a>';
