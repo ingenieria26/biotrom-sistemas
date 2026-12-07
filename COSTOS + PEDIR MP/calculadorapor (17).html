@@ -801,7 +801,7 @@ function cartaCopiaElegir(cod,desc,alAceptar){desc=desc||_simDescs()[cod]||"";va
 /* pasos de un producto COMPRADO terminado en planta: se lava y se envasa; los clavos ademas se graban */
 var _PASO_GRAB=["20","Grabado láser","grabadora_laser","se graba en planta"],_PASO_LAV=["30","Lavado","mod","Ultrasonido: Detergente / Aniosyme DLT 5 ml / x litro de agua"],_PASO_ENV=["40","Envasado","selladora","Polietileno 0,5 μm / Basile, José"];
 function _esClavo(desc){return/^\s*CLAVOS?\b/i.test(String(desc||""))}
-function _pasosCompradoPlanta(desc,conCompra,txtCompra){var P=[];if(conCompra)P.push(["10","Compra","terceros",txtCompra]);if(_esClavo(desc))P.push(_PASO_GRAB.slice());P.push(_PASO_LAV.slice());P.push(_PASO_ENV.slice());return P.map(function(p,i){p[0]=String((i+1)*10);return p})}
+function _pasosCompradoPlanta(desc,conCompra,txtCompra,grab){var P=[];if(conCompra)P.push(["10","Compra","terceros",txtCompra]);if(grab||_esClavo(desc))P.push(_PASO_GRAB.slice());P.push(_PASO_LAV.slice());P.push(_PASO_ENV.slice());return P.map(function(p,i){p[0]=String((i+1)*10);return p})}
 function resolverCartaPorCodigoBase(codigo){
     if(!codigo||codigo.length<3)return null;
     const base=codigo.slice(0,-2)+"00";
@@ -2955,7 +2955,7 @@ var URL_MAS=FB_BASE_CALCPP+"/costos_masivo.json";
 function guardarMas(){try{localStorage.setItem(LS_MAS,JSON.stringify(MAS))}catch(e){}try{if(MAS&&MAS.items){if(!MAS.at)MAS.at=Date.now();var lista=Object.keys(MAS.items).map(function(k){var it=Object.assign({},MAS.items[k]);if(it.det){it.det=Object.assign({},it.det);delete it.det.pasos}return[k,it]});var lite={fecha:MAS.fecha,tc:MAS.tc,base:MAS.base,at:MAS.at,items:lista};BiotromAuth.fetch(URL_MAS,{method:"PUT",body:JSON.stringify(lite)}).catch(function(){});setTimeout(publicarResumenMovil,1500)}}catch(e){}}
 function bajarMas(){try{BiotromAuth.fetch(URL_MAS).then(function(r){return r.ok?r.json():null}).then(function(d){if(!d||!d.items)return;var items={};(Array.isArray(d.items)?d.items:[]).forEach(function(p){if(p&&p[0])items[p[0]]=p[1]});if(!Object.keys(items).length)return;if(MAS&&MAS.items&&Object.keys(MAS.items).length&&(MAS.at||0)>=(d.at||0))return;MAS={fecha:d.fecha,tc:d.tc,base:d.base,at:d.at,items:items,deNube:true};try{localStorage.setItem(LS_MAS,JSON.stringify(MAS))}catch(e){}if(activo())render()}).catch(function(){})}catch(e){}}
 /* ---------- carta del producto (misma logica que "aplicarCartasPlanos", sin tocar la pantalla) ---------- */
-function cartaDe(cod,desc){var cc=window.cartaCompra&&window.cartaCompra(cod,desc);if(cc&&cc._servicio)return{d:cc,origen:cc._origen,mp:mpMaestroDe(cod)||MP_DESPIECE[cod]||cc.mp||""};if(cc&&cc._base)return{d:cc,origen:cc._origen,mp:""};if(cc)return{d:cc,origen:"producto comprado, "+cc._ocTxt+(cc._clavo?" · clavo: en planta se graba, lava y envasa":""),mp:""};return cartaPropia(cod,desc)}
+function cartaDe(cod,desc){var cc=window.cartaCompra&&window.cartaCompra(cod,desc);if(cc&&cc._servicio)return{d:cc,origen:cc._origen,mp:mpMaestroDe(cod)||MP_DESPIECE[cod]||cc.mp||""};if(cc&&cc._base)return{d:cc,origen:cc._origen,mp:""};if(cc)return{d:cc,origen:"producto comprado, "+cc._ocTxt+(cc._clavo?" · en planta se graba, lava y envasa":""),mp:""};return cartaPropia(cod,desc)}
 function cartaPropia(cod,desc){var d=DB_CARTAS_PLANOS[cod],origen="carta propia";
  if(!d||(!d.maq&&!d.pasos)){var f=null;try{f=resolverCartaElegida(cod)||resolverCartaPorReferencia(cod,desc)||resolverCartaPorFamilia(desc)||resolverCartaPorOrificios(desc)||resolverCartaPorCodigoBase(cod)||resolverCartaPorNombre(desc,cod)||resolverCartaPorOF(cod)||resolverCartaEnsamble(cod,desc)||resolverCartaComprado(cod)||resolverCartaPorParecido(cod,desc)}catch(e){}
   if(f){d=Object.assign({},f,d||{});origen=f._deReferencia?"carta de referencia indicada por Ingeniería ("+f._codFamilia+")"+(f._refExtra?", +"+Math.round(f._refExtra*100)+" % de tiempo de mecanizado por "+f._refNota:(f._refNota?" · "+f._refNota:""))+(f._mpMaestro?", materia prima según el MAESTRO: "+f.mp:(f._mpAjustada?", materia prima ajustada de "+f._mpOriginal+" a "+f.mp:"")):f._origenTxt?f._origenTxt:f._deOF?"procesos de la orden finalizada "+f._ofNum+" de PI (el producto no tenía carta cargada)":f._deNombre?"carta del mismo producto en otra medida ("+f._codFamilia+")"+(f._mpMaestro?", materia prima según el MAESTRO: "+f.mp:(f._mpAjustada?", materia prima ajustada de "+f._mpOriginal+" a "+f.mp:"")):"carta de familia "+(f._codFamilia||"")}}
@@ -3022,9 +3022,13 @@ var LS_IMP_PCT="biotrom_calcpp_impuestos_importacion";
 function _impPct(){try{var v=parseFloat(localStorage.getItem(LS_IMP_PCT));if(isFinite(v)&&v>=0)return v}catch(e){}return 40}
 window.expImpPct=function(v){var n=parseFloat(v);if(!(isFinite(n)&&n>=0))return;try{localStorage.setItem(LS_IMP_PCT,String(n))}catch(e){}render()};
 function tipoDeOC(h){return PROV_SERV.test(h.oc.proveedor||"")?"servicio":(esImportadaOC(h.oc)?"importada":"compra")}
+/* Productos que se COMPRAN con precio conocido de una OC que no está cargada en la nube (o cuyos renglones no traen el nombre completo).
+   OC 2021 (GRUPO ROOT, 25/08/2026, en USD): placas bloq. pie Ø2,7 y placas Ø2,7 a USD 31,20. Las "PLACA PIE EN X" no figuran en esa OC: se toma el mismo precio (est:1). Se graban, lavan y envasan en planta. */
+var COMPRA_FIJA=(function(){var o={},ok=["4ATC3004","4ATC3005","4ATC3103","4ATC3104","4ATC3203","4ATC3204","4ATC3310","4ATC3401","4ATC3402","4ATC3501","4ATC3502"],es=["4ATC3714","4ATC3716","4ATC3718"];
+ ok.forEach(function(c){o[c]={usd:31.2,oc:"2021",fecha:"25/08/2026"}});es.forEach(function(c){o[c]={usd:31.2,oc:"2021",fecha:"25/08/2026",est:1}});return o})();
 function compraDe(cod,desc){try{var d=desc||descripciones()[cod]||"",ix=ocIndiceCompras(),lk=ocLinks()[cod],h=null,tipo="",forz="";
  if(lk){if(lk.tipo==="no")return null;h=lk.k?ix[lk.k]:null;tipo=lk.tipo;forz=lk.moneda||""}
- if(!h)h=ix["#"+cod];if(!h)h=ix[_normProd(d)];if(!h)return null;
+ if(!h)h=ix["#"+cod];if(!h)h=ix[_normProd(d)];if(!h&&!lk&&COMPRA_FIJA[cod]){var cf=COMPRA_FIJA[cod];return{usd:cf.usd,imp:false,serv:false,base:false,term:false,pulir:false,oc:cf.oc,fecha:cf.fecha,txt:"OC "+cf.oc+" ("+cf.fecha+"): USD "+fmt(cf.usd,2)+" por unidad"+(cf.est?" (mismo precio que las demás placas Ø2,7 de esa OC; este modelo no figura en ella)":"")}}if(!h)return null;
  if(!tipo)tipo=tipoDeOC(h);
  var imp=false;if(tipo==="importada"){tipo="compra";imp=true}
  var sup=!forz&&h.oc.moneda!=="ars"&&h.p>=500,ars=forz==="ars"||(!forz&&(h.oc.moneda==="ars"||sup)),usd=ars?h.p/tcDeFechaOC(h.oc.fecha):h.p;
@@ -3049,7 +3053,7 @@ window.cartaCompra=function(cod,desc){var c=compraDe(cod,desc);if(!c)return null
   var paso=[i>=0?pasos[i][0]:"5","Corte (trabajo a terceros)","terceros",c.txt];if(i>=0)pasos[i]=paso;else pasos.unshift(paso);
   if(!(bd&&bd.pasos&&bd.pasos.length))PASOS_LAV_ENV.forEach(function(p){pasos.push(p.slice())});
   return Object.assign({},bd||{},{maq:(bd&&bd.maq)||"terceros",mp:(b&&b.mp)||"",titulo:desc||cod,pasos:pasos,_servicio:true,_precioCompraUsd:c.usd,_ocTxt:c.txt,_origen:(b?b.origen+", ":"")+"corte tercerizado: "+c.txt})}
- var _dc=desc||descripciones()[cod]||"";if(_esClavo(_dc))return{maq:"terceros",mp:"",titulo:_dc||cod,_deCompra:true,_clavo:true,_precioCompraUsd:c.usd,_ocTxt:c.txt,pasos:_pasosCompradoPlanta(_dc,true,c.txt)};
+ var _dc=desc||descripciones()[cod]||"";if(_esClavo(_dc)||COMPRA_FIJA[cod])return{maq:"terceros",mp:"",titulo:_dc||cod,_deCompra:true,_clavo:true,_precioCompraUsd:c.usd,_ocTxt:c.txt,pasos:_pasosCompradoPlanta(_dc,true,c.txt,!!COMPRA_FIJA[cod])};
  return{maq:"terceros",mp:"",titulo:desc||cod,_deCompra:true,_precioCompraUsd:c.usd,_ocTxt:c.txt,pasos:[["10","Compra","terceros",c.txt]]}};
 /* ---------- productos discontinuos (MAESTRO): fuera de los costos, salvo los que se activan a mano ---------- */
 function discOn(cod){var p=PRECIOS["disc:"+cod];return!!(p&&p.on)}
