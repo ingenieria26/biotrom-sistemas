@@ -3393,7 +3393,7 @@ window.expCalcular=async function(){if(corriendo)return;corriendo=true;cancelar=
  try{
   setProg("Preparando…");render();
   var desc=descripciones(),guard=costosGuardados(),cola=[];
-  clavesProd().forEach(function(cod){var q=(OF_CANTIDAD_POR_CODIGO_ANIO[cod]||{})[PERIODO]||0;if(!q&&!discOn(cod))return;if(esInstrumental(cod)||esDisc(cod))return;if(guard[cod]&&!guard[cod].sinDesglose)return;cola.push({cod:cod,desc:desc[cod]||"",q:q,sinProd:!q})});
+  clavesProd().forEach(function(cod){var q=(OF_CANTIDAD_POR_CODIGO_ANIO[cod]||{})[PERIODO]||0;if(!q&&!discOn(cod))return;if(esInstrumental(cod)||esDisc(cod))return;cola.push({cod:cod,desc:desc[cod]||"",q:q,sinProd:!q})});
   ifr=document.createElement("iframe");ifr.setAttribute("aria-hidden","true");ifr.style.cssText="position:fixed;left:-10000px;top:0;width:1300px;height:900px;border:0;visibility:hidden";
   ifr.src=location.pathname+"?masivo=1";document.body.appendChild(ifr);
   await new Promise(function(res,rej){ifr.onload=res;setTimeout(function(){rej(new Error("La calculadora auxiliar no cargó (tiempo agotado)."))},40000)});
@@ -3542,8 +3542,9 @@ function modeloExcel(){var filas=armar(),mon=S.moneda==="ARS"?tc():1,desc=descri
  filas=filas.filter(function(f){return /^[0-9]/.test(String(f.cod||"").trim())});
  return filas.map(function(f){var m=f.m,ens=!!(m&&m.ensamble),compra=!!(m&&m.carta&&/producto comprado/.test(m.carta)),c=null;try{c=cartaDe(f.cod,f.desc)}catch(e){}
   var mpCod=(m&&m.mp&&m.mp!=="componentes")?m.mp:((c&&c.mp)||""),mpTxt=mpCod?(mpCod+(typeof descMP==="function"&&descMP(mpCod)?" · "+descMP(mpCod):"")):(ens?"Componentes del ensamble":"");
+  /* un cálculo guardado no trae el desglose: se toma de un cálculo nuevo (materia prima) y las operaciones son el resto del costo guardado */var esG=f.origen==="Guardado",mm=m||(esG&&MAS&&MAS.items?MAS.items[f.cod]:null);
   var o={cod:f.cod,desc:f.desc,fam:famGer(f.cod),qty:f.qty,dir:vx(f.directo),cif:vx(f.cif),tipo:ens?"Ensamble":(compra?"Comprado":"Fabricado"),mp:mpTxt,
-   mpU:(m&&m.mpU!=null&&f.origen!=="Guardado"&&m.estado==="ok")?vx(m.mpU):null,opU:(m&&m.opU!=null&&f.origen!=="Guardado")?vx(m.opU):null,
+   mpU:(mm&&mm.mpU!=null&&mm.estado==="ok")?(esG&&f.directo!==null?vx(Math.min(mm.mpU,f.directo)):vx(mm.mpU)):null,opU:(mm&&mm.opU!=null)?(esG&&f.directo!==null?vx(Math.max(0,f.directo-((mm.estado==="ok"&&mm.mpU!=null)?Math.min(mm.mpU,f.directo):0))):vx(mm.opU)):null,
    origen:(f.origen||"Sin costo")+(f.nota||""),falta:f.directo===null?(f.nota||"").replace(/^ · /,"")||"sin cálculo":"",comps:[]};
   o.tot=(o.dir===null&&o.cif===null)?null:(o.dir||0)+(o.cif||0);o.anual=o.tot===null?null:o.tot*o.qty;
   if(ens){var _inc=bomIncluidos(m.comps||[],null),_rg=ensamblar(m).rango;if(_rg)o.origen+=" · configurable ("+_rg.grupos.join(", ")+"): costo con la opción estándar; rango "+(S.moneda==="ARS"?"ARS":"USD")+" "+vx(_rg.min).toLocaleString("es-AR",{maximumFractionDigits:2})+" a "+vx(_rg.max).toLocaleString("es-AR",{maximumFractionDigits:2})+(_rg.completo?"":" (parcial)");(m.comps||[]).forEach(function(x,_i){var dd=x.d,cc=x.c,fuente=x.src||"";if(dd==null){var pm=PRECIOS["comp:"+x.cod];if(pm&&pm.precio>0){dd=pm.precio*(pm.moneda==="ars"?1/tc():1);cc=0;fuente="costo cargado a mano"}}
