@@ -3436,7 +3436,7 @@ window.expCalcular=async function(){if(corriendo)return;corriendo=true;cancelar=
      var nOps=0,nReal=0,nTerc=0;w.document.querySelectorAll('#operaciones-container [id$="_maq"]').forEach(function(s){nOps++;if(s.value==="terceros")nTerc++;else if(w._tiempoRealParaMaquina&&w._tiempoRealParaMaquina(it.cod,s.value))nReal++});
      rec.ops=nOps;rec.opsReal=nReal;rec.terceros=nTerc;
      rec.estado=((cmr&&cmr.cm)||(c.d&&c.d._deCompra))?"ok":"sin_precio";
-     var _dd=leerDetalle(rec,c,rec.directo,rec.cif);if(c.origen!=="carta propia")rec.det=_dd;rec.mpU=_dd.mpUsd;rec.opU=_dd.opsUsd;
+     var _dd=leerDetalle(rec,c,rec.directo,rec.cif);if(c.origen!=="carta propia")rec.det=_dd;rec.mpU=_dd.mpUsd;rec.opU=_dd.opsUsd;if(c.d&&c.d._deCompra&&c.d._precioCompraUsd>0){rec.mpU=Math.min(c.d._precioCompraUsd,rec.directo);rec.opU=Math.max(0,rec.directo-rec.mpU)}
      if(!it.extra){if(rec.estado==="ok")cont.ok++;else cont.sin_precio++}
     }catch(e){rec.estado="sin_carta";rec.error=String(e.message||e);if(!it.extra)cont.sin_carta++}
     items[it.cod]=rec};
@@ -3549,6 +3549,9 @@ function modeloExcel(){var filas=armar(),mon=S.moneda==="ARS"?tc():1,desc=descri
   o.tot=(o.dir===null&&o.cif===null)?null:(o.dir||0)+(o.cif||0);o.anual=o.tot===null?null:o.tot*o.qty;
   if(ens){var _inc=bomIncluidos(m.comps||[],null),_rg=ensamblar(m).rango;if(_rg)o.origen+=" · configurable ("+_rg.grupos.join(", ")+"): costo con la opción estándar; rango "+(S.moneda==="ARS"?"ARS":"USD")+" "+vx(_rg.min).toLocaleString("es-AR",{maximumFractionDigits:2})+" a "+vx(_rg.max).toLocaleString("es-AR",{maximumFractionDigits:2})+(_rg.completo?"":" (parcial)");(m.comps||[]).forEach(function(x,_i){var dd=x.d,cc=x.c,fuente=x.src||"";if(dd==null){var pm=PRECIOS["comp:"+x.cod];if(pm&&pm.precio>0){dd=pm.precio*(pm.moneda==="ars"?1/tc():1);cc=0;fuente="costo cargado a mano"}}
     var u=dd==null?null:(dd+(cc||0))*x.uso;var _op=x.g?(_inc.has(_i)?"opción "+x.g+" (estándar) · ":"opción "+x.g+" (no incluida en el costo) · "):"";o.comps.push({cod:x.cod,desc:x.desc,uso:x.uso,mm:x.mm,dir:dd==null?null:vx(dd),cif:dd==null?null:vx(cc||0),tot:dd==null?null:vx(dd+(cc||0)),sub:(u===null||(x.g&&!_inc.has(_i)))?null:vx(u),origen:_op+(dd==null?"⚠ "+(x.motivo||"sin costo"):fuente)})})}
+  if(ens&&o.dir!==null){var _mpE=function(cod,prof){var r=MAS&&MAS.items&&MAS.items[cod];if(!r||prof>6)return null;if(r.ensamble){var t=0;var cs=r.comps||[];for(var q=0;q<cs.length;q++){if(cs[q].g)return null;var v=_mpE(cs[q].cod,prof+1);if(v===null)return null;t+=v*(cs[q].uso||0)}return t+0}return(r.estado==="ok"&&r.mpU!=null)?r.mpU:null};
+   var _t=0,_ok=true,_bi=bomIncluidos(m.comps||[],null);(m.comps||[]).forEach(function(x,_i){if(!_ok||(x.g&&!_bi.has(_i)))return;var v=_mpE(x.cod,0);if(v===null){_ok=false;return}_t+=v*(x.uso||0)});
+   if(_ok){var _mp=Math.min(_t,f.directo);o.mpU=vx(_mp);o.opU=vx(Math.max(0,f.directo-_mp))}}
   return o})}
 /* gráfico de barras horizontales en PNG (alta resolución) para insertar en el Excel */
 function graficoBarrasPNG(titulo,etiquetas,valores,opt){opt=opt||{};var esc=2,W=opt.w||620,fila=26,H=70+etiquetas.length*fila,cv=document.createElement("canvas");cv.width=W*esc;cv.height=H*esc;var g=cv.getContext("2d");g.scale(esc,esc);
