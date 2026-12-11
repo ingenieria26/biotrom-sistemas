@@ -3087,7 +3087,7 @@ function _famLargo(d){var s0=String(d||""),m=/\bX\s*(\d+(?:[.,]\d+)?)\s*MM\b/i.e
  if(!m&&/TORN|TUERCA|PERNO|BULON|PRISION|CLAVO/i.test(s0)&&!/ORIF/i.test(s0))m=/\bX\s*(\d+(?:[.,]\d+)?)(?!\s*\d)(?!\s*ORIF)/i.exec(s0);
  if(!m&&/TORN|TUERCA|PERNO|BULON|PRISION|CLAVO/i.test(s0)&&!/ORIF/i.test(s0))m=/(?:^|\s)(\d+(?:[.,]\d+)?)\s*MM\b/i.exec(s0);
  if(!m)return null;return{key:_normProd(s0.replace(m[0]," LARGOX ")),len:parseFloat(m[1].replace(",","."))}}
-function _compraHermana(cod,d){try{var ix=ocIndiceCompras();if(_sibC.ix!==ix)_sibC={ix:ix,g:null};var f=_famLargo(d);if(!f||!(f.len>0))return null;if(typeof DB_CARTAS_PLANOS!=="undefined"&&DB_CARTAS_PLANOS[cod]&&(DB_CARTAS_PLANOS[cod].pasos||[]).length)return null;
+function _compraHermana(cod,d,ign){try{var ix=ocIndiceCompras();if(_sibC.ix!==ix)_sibC={ix:ix,g:null};var f=_famLargo(d);if(!f||!(f.len>0))return null;if(!ign&&typeof DB_CARTAS_PLANOS!=="undefined"&&DB_CARTAS_PLANOS[cod]&&(DB_CARTAS_PLANOS[cod].pasos||[]).length)return null;
  if(!_sibC.g){var D=descripciones(),g={};Object.keys(D).forEach(function(c){var ff=_famLargo(D[c]);if(ff&&ff.len>0)(g[ff.key]=g[ff.key]||[]).push({cod:c,len:ff.len,desc:D[c]})});_sibC.g=g}
  var G=_sibC.g[f.key];if(!G||G.length<2)return null;
  var P=[];G.forEach(function(x){if(x.cod===cod)return;var r=compraDe(x.cod,x.desc,true);if(r&&!r.serv&&r.usd>0)P.push({cod:x.cod,len:x.len,r:r})});
@@ -3109,7 +3109,7 @@ var PASOS_LAV_ENV=[["20","Lavado","mod","Ultrasonido: Detergente / Aniosyme DLT 
 /* pasos por defecto de un producto que se compra terminado de mecanizar y aca se controla, graba, lava y envasa (ej. placas HP) */
 var PASOS_TERM=[["10","Control de calidad (pieza comprada)","mod","se controla al recibirla"],["20","Grabado láser","grabadora_laser","se graba en planta"],["30","Lavado","mod","Ultrasonido: Detergente / Aniosyme DLT 5 ml / x litro de agua"],["40","Envasado","selladora","Polietileno 0,5 μm / Basile, José"]];
 var RX_TERM=/control|inspecc|grab|lav|limpi|envas|empaq|etiquet|ultrason|pasiv/i;
-window.cartaCompra=function(cod,desc){var c=compraDe(cod,desc);if(!c)return null;
+window.cartaCompra=function(cod,desc){if(window.__sinCompra)return null;var c=compraDe(cod,desc);if(!c)return null;
  if(c.term){/* se COMPRA ya mecanizado y en planta solo se controla / graba / lava / envasa: el precio de la OC es la pieza y los pasos son solo los de terminacion (no los de mecanizado de la carta propia) */
   var bt=cartaPropia(cod,desc),btd=bt&&bt.d,pt=((btd&&btd.pasos)||[]).filter(function(p){return RX_TERM.test(p[1]||"")||/grabadora|selladora/.test(p[2]||"")}).map(function(p){return p.slice()}),def=!pt.length;
   if(def)pt=(_esClavo(desc||descripciones()[cod]||"")?_pasosCompradoPlanta("CLAVO",false):PASOS_TERM).map(function(p){return p.slice()});
@@ -3486,6 +3486,7 @@ window.expCalcular=async function(){if(corriendo)return;corriendo=true;cancelar=
      var nOps=0,nReal=0,nTerc=0;w.document.querySelectorAll('#operaciones-container [id$="_maq"]').forEach(function(s){nOps++;if(s.value==="terceros")nTerc++;else if(w._tiempoRealParaMaquina&&w._tiempoRealParaMaquina(it.cod,s.value))nReal++});
      rec.ops=nOps;rec.opsReal=nReal;rec.terceros=nTerc;
      rec.estado=((cmr&&cmr.cm)||(c.d&&c.d._deCompra))?"ok":"sin_precio";
+     if(c.d&&c.d._deCompra){rec.deCompra=true;rec.cCompra=Math.max(dtot,c.d._precioCompraUsd||0)}else if(rec.estado==="ok"&&!(c.d&&(c.d._base||c.d._servicio))&&dtot>0){rec.cFab=dtot}
      var _dd=leerDetalle(rec,c,rec.directo,rec.cif);if(c.origen!=="carta propia")rec.det=_dd;rec.mpU=_dd.mpUsd;rec.opU=_dd.opsUsd;if(c.d&&c.d._deCompra&&c.d._precioCompraUsd>0){rec.mpU=Math.min(c.d._precioCompraUsd,rec.directo);rec.opU=Math.max(0,rec.directo-rec.mpU)}
      if(!it.extra){if(rec.estado==="ok")cont.ok++;else cont.sin_precio++}
     }catch(e){rec.estado="sin_carta";rec.error=String(e.message||e);if(!it.extra)cont.sin_carta++}
@@ -3511,7 +3512,16 @@ window.expCalcular=async function(){if(corriendo)return;corriendo=true;cancelar=
    for(var i=0;i<colaN.length;i++){
     if(cancelar){resumenRun="Cálculo cancelado: se procesaron "+hechos+" de "+totalCola+" productos (no se guardó nada).";throw new Error("__cancelado")}
     if(hechos%10===0){setProg("Calculando "+hechos+" de "+totalCola+" productos…");await sleep(0);$("globalTc").value=tcAct}
-    procesar(colaN[i]);hechos++}
+    procesar(colaN[i]);
+    /* comparar comprar vs fabricar: al comprado se le calcula "¿y si lo fabricáramos?" (misma carta que usaríamos sin la OC); al fabricado, un precio de compra estimado por sus hermanos de largo */
+    try{var _it=colaN[i],_r=items[_it.cod];if(_r&&!_it.extra){
+     if(_r.deCompra){var _cb=Object.assign({},cont);window.__sinCompra=true;try{w.__sinCompra=true}catch(e1){}
+      try{procesar(_it)}catch(e2){}
+      var _alt=items[_it.cod];window.__sinCompra=false;try{w.__sinCompra=false}catch(e3){}
+      items[_it.cod]=_r;cont.ok=_cb.ok;cont.sin_carta=_cb.sin_carta;cont.sin_precio=_cb.sin_precio;
+      if(_alt&&_alt!==_r&&_alt.estado==="ok"&&_alt.cFab>0){_r.cFab=_alt.cFab;_r.cFabCarta=_alt.carta||""}}
+     else if(_r.cFab>0){var _h=_compraHermana(_it.cod,_it.desc,true);if(_h&&_h.usd>0){_r.cCompra=_h.usd;_r.cCompraTxt=_h.txt}}}}catch(e4){window.__sinCompra=false;try{w.__sinCompra=false}catch(e5){}}
+    hechos++}
    setProg("Calculando ensambles (suma de sus componentes)…");await sleep(0);
    for(var e2=0;e2<colaE.length;e2++){
     if(cancelar){resumenRun="Cálculo cancelado: se procesaron "+hechos+" de "+totalCola+" productos (no se guardó nada).";throw new Error("__cancelado")}
@@ -3600,6 +3610,7 @@ function modeloExcel(){var filas=armar(),mon=S.moneda==="ARS"?tc():1,desc=descri
   o.tot=(o.dir===null&&o.cif===null)?null:(o.dir||0)+(o.cif||0);o.anual=o.tot===null?null:o.tot*o.qty;
   if(ens){var _inc=bomIncluidos(m.comps||[],null),_rg=ensamblar(m).rango;if(_rg)o.origen+=" · configurable ("+_rg.grupos.join(", ")+"): costo con la opción estándar; rango "+(S.moneda==="ARS"?"ARS":"USD")+" "+vx(_rg.min).toLocaleString("es-AR",{maximumFractionDigits:2})+" a "+vx(_rg.max).toLocaleString("es-AR",{maximumFractionDigits:2})+(_rg.completo?"":" (parcial)");(m.comps||[]).forEach(function(x,_i){var dd=x.d,cc=x.c,fuente=x.src||"";if(dd==null){var pm=PRECIOS["comp:"+x.cod];if(pm&&pm.precio>0){dd=pm.precio*(pm.moneda==="ars"?1/tc():1);cc=0;fuente="costo cargado a mano"}}
     var u=dd==null?null:(dd+(cc||0))*x.uso;var _op=x.g?(_inc.has(_i)?"opción "+x.g+" (estándar) · ":"opción "+x.g+" (no incluida en el costo) · "):"";var _mc=dd==null?null:_mpE(x.cod,0),_mci=MAS&&MAS.items?MAS.items[x.cod]:null,_mct=(_mci&&_mci.mp&&_mci.mp!=="componentes")?(_mci.mp+(typeof descMP==="function"&&descMP(_mci.mp)?" · "+descMP(_mci.mp):"")):"";o.comps.push({cod:x.cod,desc:x.desc,uso:x.uso,mm:x.mm,mp:_mct,mpU:_mc===null?null:vx(Math.min(_mc,dd)),opU:_mc===null?null:vx(Math.max(0,dd-Math.min(_mc,dd))),dir:dd==null?null:vx(dd),cif:dd==null?null:vx(cc||0),tot:dd==null?null:vx(dd+(cc||0)),sub:(u===null||(x.g&&!_inc.has(_i)))?null:vx(u),origen:_op+(dd==null?"⚠ "+(x.motivo||"sin costo"):fuente)})})}
+  {var _ci=m||(MAS&&MAS.items?MAS.items[f.cod]:null);if(!ens&&_ci&&_ci.cCompra>0&&_ci.cFab>0){o.cmp={hoy:_ci.deCompra?"Compra":"Fabricación",compra:vx(_ci.cCompra),fab:vx(_ci.cFab),txtCompra:_ci.deCompra?"":("estimado — "+(_ci.cCompraTxt||"")),txtFab:_ci.deCompra?("con la carta: "+(_ci.cFabCarta||"")):""}}}
   if(ens&&o.dir!==null){
    var _t=0,_ok=true,_bi=bomIncluidos(m.comps||[],null);(m.comps||[]).forEach(function(x,_i){if(!_ok||(x.g&&!_bi.has(_i)))return;var v=_mpE(x.cod,0);if(v===null){_ok=false;return}_t+=v*(x.uso||0)});
    if(_ok){var _mp=Math.min(_t,f.directo);o.mpU=vx(_mp);o.opU=vx(Math.max(0,f.directo-_mp))}}
@@ -3708,6 +3719,16 @@ window.expDescargar=function(){if(corriendo){alert("Se está calculando: esperá
  var h3=w3.getRow(3);["Código","Producto","Familia","Piezas (12 m)","Qué falta"].forEach(function(t,i){var c=h3.getCell(i+1);c.value=t;c.font={bold:true,size:9,color:{argb:"FFFFFFFF"}};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFB45309"}};c.border=borde;c.alignment={vertical:"middle"}});h3.height=22;
  sin.sort(function(a,b){return a.cod<b.cod?-1:a.cod>b.cod?1:0}).forEach(function(o,k){var row=w3.getRow(k+4);[o.cod,o.desc,o.fam,o.qty,o.falta].forEach(function(v,i){var c=row.getCell(i+1);c.value=v;c.font={size:9};c.border=borde;c.alignment={vertical:"top",wrapText:i===1||i===4};if(i===3)c.numFmt="#,##0"})});
  w3.autoFilter={from:{row:3,column:1},to:{row:Math.max(sin.length,1)+3,column:5}};
+/* ===== Hoja: Comprar vs fabricar ===== */
+ {var CV=datosM.filter(function(o){return o.cmp}).map(function(o){var c=o.cmp,min=Math.min(c.compra,c.fab),dif=c.fab-c.compra,rel=min>0?Math.abs(dif)/min:0,conv=rel<0.05?"Similar":(c.fab<c.compra?"Fabricar":"Comprar"),hoyC=c.hoy==="Compra"?c.compra:c.fab,ah=(conv==="Similar"||(conv==="Comprar"&&c.hoy==="Compra")||(conv==="Fabricar"&&c.hoy==="Fabricación"))?0:(hoyC-min)*(o.qty||0);return{o:o,c:c,dif:dif,rel:dif/Math.max(c.compra,1e-9),conv:conv,ah:ah}}).sort(function(a,b){return b.ah-a.ah||(a.o.cod<b.o.cod?-1:1)});
+  var wc=wb.addWorksheet("Comprar vs fabricar",{properties:{tabColor:{argb:"FF10B981"}},views:[{state:"frozen",ySplit:3}],pageSetup:{orientation:"landscape",paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  wc.columns=[{width:13},{width:44},{width:22},{width:12},{width:11},{width:13},{width:13},{width:13},{width:11},{width:12},{width:14},{width:62}];
+  wc.mergeCells("A1:L1");wc.getCell("A1").value="¿Comprar o fabricar? ("+CV.length+" productos con las dos opciones)";wc.getCell("A1").font={size:14,bold:true,color:{argb:"FF047857"}};wc.getRow(1).height=22;
+  wc.mergeCells("A2:L2");wc.getCell("A2").value="Costo directo unitario en "+M+". «Comprar» = precio de la OC (más la terminación en planta si corresponde); «Fabricar» = materia prima + operaciones con la carta. En los que hoy se fabrican, el precio de compra es una estimación según un producto igual de otro largo que sí se compra. «Similar» = diferencia menor al 5 %. «Ahorro anual» = lo que se ahorraría al año pasando a la opción más barata.";wc.getCell("A2").font={size:8,italic:true,color:{argb:"FF64748B"}};wc.getCell("A2").alignment={wrapText:true,vertical:"top"};wc.getRow(2).height=36;
+  var hc=wc.getRow(3);["Código","Producto","Familia","Hoy se","Piezas (12 m)","Costo si se compra ("+M+")","Costo si se fabrica ("+M+")","Diferencia fab − compra ("+M+")","Diferencia %","Conviene","Ahorro anual ("+M+")","Cómo se calculó"].forEach(function(t,i){var c=hc.getCell(i+1);c.value=t;c.font={bold:true,size:9,color:{argb:"FFFFFFFF"}};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF047857"}};c.border=borde;c.alignment={vertical:"middle",wrapText:true}});hc.height=34;
+  CV.forEach(function(x,k){var row=wc.getRow(k+4),o=x.o,c=x.c;[o.cod,o.desc,o.fam,c.hoy==="Compra"?"Se compra":"Se fabrica",o.qty,c.compra,c.fab,x.dif,x.rel,x.conv,x.ah,(c.txtCompra?c.txtCompra+" · ":"")+(c.txtFab||"")].forEach(function(v,i){var cell=row.getCell(i+1);cell.value=v;cell.font={size:9,bold:i===0||i===9};cell.border=borde;cell.alignment={vertical:"top",wrapText:i===1||i===11};if(i===4)cell.numFmt="#,##0";if(i>=5&&i<=7)cell.numFmt=fmtNum;if(i===8)cell.numFmt="0%";if(i===10)cell.numFmt=fmtMon});
+   var cv=row.getCell(10);if(x.conv==="Fabricar")cv.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFD1FAE5"}};else if(x.conv==="Comprar")cv.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFDBEAFE"}};else cv.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF1F5F9"}}});
+  wc.autoFilter={from:{row:3,column:1},to:{row:Math.max(CV.length,1)+3,column:12}}}
  /* ===== Hoja 4: Supuestos ===== */
  var d=datos(),w2=wb.addWorksheet("Supuestos",{properties:{tabColor:{argb:"FF94A3B8"}},views:[{state:"frozen",ySplit:1}]});
  w2.columns=[{width:60},{width:30},{width:34},{width:16},{width:26},{width:12},{width:28},{width:11},{width:12},{width:14},{width:70}];
