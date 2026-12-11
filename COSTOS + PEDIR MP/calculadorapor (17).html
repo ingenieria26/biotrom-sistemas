@@ -3081,9 +3081,25 @@ function tipoDeOC(h){return PROV_SERV.test(h.oc.proveedor||"")?"servicio":(esImp
    OC 2021 (GRUPO ROOT, 25/08/2026, en USD): placas bloq. pie Ø2,7 y placas Ø2,7 a USD 31,20. Las "PLACA PIE EN X" no figuran en esa OC: se toma el mismo precio (est:1). Se graban, lavan y envasan en planta. */
 var COMPRA_FIJA=(function(){var o={},ok=["4ATC3004","4ATC3005","4ATC3103","4ATC3104","4ATC3203","4ATC3204","4ATC3310","4ATC3401","4ATC3402","4ATC3501","4ATC3502"],es=["4ATC3714","4ATC3716","4ATC3718"];
  ok.forEach(function(c){o[c]={usd:31.2,oc:"2021",fecha:"25/08/2026"}});es.forEach(function(c){o[c]={usd:31.2,oc:"2021",fecha:"25/08/2026",est:1}});return o})();
-function compraDe(cod,desc){try{var d=desc||descripciones()[cod]||"",ix=ocIndiceCompras(),lk=ocLinks()[cod],h=null,tipo="",forz="";
+/* Productos iguales que solo cambian en el largo (ej. MICRO TORNILLO Ø1,5 X 12 MM / X 14 MM): si uno no figura en ninguna OC, se toma el precio del hermano de largo más cercano; si los hermanos tienen precios distintos según el largo, se sigue esa tendencia (nunca más que proporcional al largo). */
+var _sibC={ix:null,g:null};
+function _famLargo(d){var s0=String(d||""),m=/\bX\s*(\d+(?:[.,]\d+)?)\s*MM\b/i.exec(s0);
+ if(!m&&/TORN|TUERCA|PERNO|BULON|PRISION|CLAVO/i.test(s0)&&!/ORIF/i.test(s0))m=/\bX\s*(\d+(?:[.,]\d+)?)(?!\s*\d)(?!\s*ORIF)/i.exec(s0);
+ if(!m&&/TORN|TUERCA|PERNO|BULON|PRISION|CLAVO/i.test(s0)&&!/ORIF/i.test(s0))m=/(?:^|\s)(\d+(?:[.,]\d+)?)\s*MM\b/i.exec(s0);
+ if(!m)return null;return{key:_normProd(s0.replace(m[0]," LARGOX ")),len:parseFloat(m[1].replace(",","."))}}
+function _compraHermana(cod,d){try{var ix=ocIndiceCompras();if(_sibC.ix!==ix)_sibC={ix:ix,g:null};var f=_famLargo(d);if(!f||!(f.len>0))return null;if(typeof DB_CARTAS_PLANOS!=="undefined"&&DB_CARTAS_PLANOS[cod]&&(DB_CARTAS_PLANOS[cod].pasos||[]).length)return null;
+ if(!_sibC.g){var D=descripciones(),g={};Object.keys(D).forEach(function(c){var ff=_famLargo(D[c]);if(ff&&ff.len>0)(g[ff.key]=g[ff.key]||[]).push({cod:c,len:ff.len,desc:D[c]})});_sibC.g=g}
+ var G=_sibC.g[f.key];if(!G||G.length<2)return null;
+ var P=[];G.forEach(function(x){if(x.cod===cod)return;var r=compraDe(x.cod,x.desc,true);if(r&&!r.serv&&r.usd>0)P.push({cod:x.cod,len:x.len,r:r})});
+ if(!P.length)return null;P.sort(function(a,b){return Math.abs(a.len-f.len)-Math.abs(b.len-f.len)});
+ var n=P[0],usd=n.r.usd,txt="precio estimado: igual que "+n.cod+" ("+n.len+" mm) · "+n.r.txt;
+ if(P.length>=2){var m=P[1];if(Math.abs(m.len-n.len)>0&&Math.abs(m.r.usd-n.r.usd)>0.01*n.r.usd){var sl=Math.max(0,(m.r.usd-n.r.usd)/(m.len-n.len));usd=n.r.usd+sl*(f.len-n.len);
+   if(f.len>n.len)usd=Math.min(Math.max(usd,n.r.usd),n.r.usd*f.len/n.len);else usd=Math.max(Math.min(usd,n.r.usd),n.r.usd*0.5);
+   txt="precio estimado según el largo: "+n.cod+" ("+n.len+" mm) USD "+fmt(n.r.usd,2)+" y "+m.cod+" ("+m.len+" mm) USD "+fmt(m.r.usd,2)+" → "+f.len+" mm · "+n.r.txt}}
+ return Object.assign({},n.r,{usd:usd,est:true,txt:txt})}catch(e){return null}}
+function compraDe(cod,desc,noHerm){try{var d=desc||descripciones()[cod]||"",ix=ocIndiceCompras(),lk=ocLinks()[cod],h=null,tipo="",forz="";
  if(lk){if(lk.tipo==="no")return null;h=lk.k?ix[lk.k]:null;tipo=lk.tipo;forz=lk.moneda||""}
- if(!h)h=ix["#"+cod];if(!h)h=ix[_normProd(d)];if(!h&&!lk&&COMPRA_FIJA[cod]){var cf=COMPRA_FIJA[cod];return{usd:cf.usd,imp:false,serv:false,base:false,term:false,pulir:false,oc:cf.oc,fecha:cf.fecha,txt:"OC "+cf.oc+" ("+cf.fecha+"): USD "+fmt(cf.usd,2)+" por unidad"+(cf.est?" (mismo precio que las demás placas Ø2,7 de esa OC; este modelo no figura en ella)":"")}}if(!h)return null;
+ if(!h)h=ix["#"+cod];if(!h)h=ix[_normProd(d)];if(!h&&!lk&&COMPRA_FIJA[cod]){var cf=COMPRA_FIJA[cod];return{usd:cf.usd,imp:false,serv:false,base:false,term:false,pulir:false,oc:cf.oc,fecha:cf.fecha,txt:"OC "+cf.oc+" ("+cf.fecha+"): USD "+fmt(cf.usd,2)+" por unidad"+(cf.est?" (mismo precio que las demás placas Ø2,7 de esa OC; este modelo no figura en ella)":"")}}if(!h&&!lk&&!noHerm){var _eh=_compraHermana(cod,d);if(_eh)return _eh}if(!h)return null;
  if(!tipo)tipo=tipoDeOC(h);
  var imp=false;if(tipo==="importada"){tipo="compra";imp=true}
  var sup=!forz&&h.oc.moneda!=="ars"&&h.p>=500,ars=forz==="ars"||(!forz&&(h.oc.moneda==="ars"||sup)),usd=ars?h.p/tcDeFechaOC(h.oc.fecha):h.p;
