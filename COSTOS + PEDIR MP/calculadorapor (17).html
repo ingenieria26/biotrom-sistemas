@@ -3393,7 +3393,7 @@ window.expCalcular=async function(){if(corriendo)return;corriendo=true;cancelar=
  try{
   setProg("Preparando…");render();
   var desc=descripciones(),guard=costosGuardados(),cola=[];
-  clavesProd().forEach(function(cod){var q=(OF_CANTIDAD_POR_CODIGO_ANIO[cod]||{})[PERIODO]||0;if(!q&&!discOn(cod))return;if(esInstrumental(cod)||esDisc(cod))return;cola.push({cod:cod,desc:desc[cod]||"",q:q,sinProd:!q})});
+  clavesProd().forEach(function(cod){var q=(OF_CANTIDAD_POR_CODIGO_ANIO[cod]||{})[PERIODO]||0;if(!q&&!discOn(cod)&&!(guard[cod]&&!guard[cod].sinDesglose))return;if(esInstrumental(cod)||esDisc(cod))return;cola.push({cod:cod,desc:desc[cod]||"",q:q,sinProd:!q})});
   ifr=document.createElement("iframe");ifr.setAttribute("aria-hidden","true");ifr.style.cssText="position:fixed;left:-10000px;top:0;width:1300px;height:900px;border:0;visibility:hidden";
   ifr.src=location.pathname+"?masivo=1";document.body.appendChild(ifr);
   await new Promise(function(res,rej){ifr.onload=res;setTimeout(function(){rej(new Error("La calculadora auxiliar no cargó (tiempo agotado)."))},40000)});
@@ -3405,7 +3405,7 @@ window.expCalcular=async function(){if(corriendo)return;corriendo=true;cancelar=
    /* ensambles: su costo es el de sus componentes; los componentes que no estan en la cola (no se produjeron en el periodo) tambien se costean */
    var enCola={},colaN=[],colaE=[];
    cola.forEach(function(x){enCola[x.cod]=1;(esEns(x.cod)?colaE:colaN).push(x)});
-   var visJ={};colaE.slice().forEach(function(x){(function j(cod){if(visJ[cod])return;visJ[cod]=1;(ENSAMBLES_MAESTRO[cod]||[]).forEach(function(b){var k=b.cod;j(k);if(enCola[k]||(guard[k]&&!guard[k].sinDesglose))return;enCola[k]=1;(esEns(k)?colaE:colaN).push({cod:k,desc:desc[k]||b.desc||"",q:0,extra:true})})})(x.cod)});
+   var visJ={};colaE.slice().forEach(function(x){(function j(cod){if(visJ[cod])return;visJ[cod]=1;(ENSAMBLES_MAESTRO[cod]||[]).forEach(function(b){var k=b.cod;j(k);if(enCola[k])return;enCola[k]=1;(esEns(k)?colaE:colaN).push({cod:k,desc:desc[k]||b.desc||"",q:0,extra:true})})})(x.cod)});
    var prof=function(cod,vis){vis=vis||{};if(vis[cod])return 0;vis[cod]=1;var m=0;(ENSAMBLES_MAESTRO[cod]||[]).forEach(function(b){if(esEns(b.cod))m=Math.max(m,prof(b.cod,vis))});return m+1};
    colaE.sort(function(a,b){return prof(a.cod)-prof(b.cod)});
    var totalCola=colaN.length+colaE.length,hechos=0;
@@ -3540,6 +3540,7 @@ function modeloExcel(){var filas=armar(),mon=S.moneda==="ARS"?tc():1,desc=descri
 
  /* 2026-11-11: fuera del Excel los codigos que no son BIOTROM (no empiezan con numero, sin descripcion: AC30, GM20, MC20150...) */
  filas=filas.filter(function(f){return /^[0-9]/.test(String(f.cod||"").trim())});
+ var _mpE=function(cod,prof){var r=MAS&&MAS.items&&MAS.items[cod];if(!r||prof>6)return null;if(r.ensamble){var t=0;var cs=r.comps||[];for(var q=0;q<cs.length;q++){if(cs[q].g)return null;var v=_mpE(cs[q].cod,prof+1);if(v===null)return null;t+=v*(cs[q].uso||0)}return t+0}return(r.estado==="ok"&&r.mpU!=null)?r.mpU:null};
  return filas.map(function(f){var m=f.m,ens=!!(m&&m.ensamble),compra=!!(m&&m.carta&&/producto comprado/.test(m.carta)),c=null;try{c=cartaDe(f.cod,f.desc)}catch(e){}
   var mpCod=(m&&m.mp&&m.mp!=="componentes")?m.mp:((c&&c.mp)||""),mpTxt=mpCod?(mpCod+(typeof descMP==="function"&&descMP(mpCod)?" · "+descMP(mpCod):"")):(ens?"Componentes del ensamble":"");
   /* un cálculo guardado no trae el desglose: se toma de un cálculo nuevo (materia prima) y las operaciones son el resto del costo guardado */var esG=f.origen==="Guardado",mm=m||(esG&&MAS&&MAS.items?MAS.items[f.cod]:null);
@@ -3548,8 +3549,8 @@ function modeloExcel(){var filas=armar(),mon=S.moneda==="ARS"?tc():1,desc=descri
    origen:(f.origen||"Sin costo")+(f.nota||""),falta:f.directo===null?(f.nota||"").replace(/^ · /,"")||"sin cálculo":"",comps:[]};
   o.tot=(o.dir===null&&o.cif===null)?null:(o.dir||0)+(o.cif||0);o.anual=o.tot===null?null:o.tot*o.qty;
   if(ens){var _inc=bomIncluidos(m.comps||[],null),_rg=ensamblar(m).rango;if(_rg)o.origen+=" · configurable ("+_rg.grupos.join(", ")+"): costo con la opción estándar; rango "+(S.moneda==="ARS"?"ARS":"USD")+" "+vx(_rg.min).toLocaleString("es-AR",{maximumFractionDigits:2})+" a "+vx(_rg.max).toLocaleString("es-AR",{maximumFractionDigits:2})+(_rg.completo?"":" (parcial)");(m.comps||[]).forEach(function(x,_i){var dd=x.d,cc=x.c,fuente=x.src||"";if(dd==null){var pm=PRECIOS["comp:"+x.cod];if(pm&&pm.precio>0){dd=pm.precio*(pm.moneda==="ars"?1/tc():1);cc=0;fuente="costo cargado a mano"}}
-    var u=dd==null?null:(dd+(cc||0))*x.uso;var _op=x.g?(_inc.has(_i)?"opción "+x.g+" (estándar) · ":"opción "+x.g+" (no incluida en el costo) · "):"";o.comps.push({cod:x.cod,desc:x.desc,uso:x.uso,mm:x.mm,dir:dd==null?null:vx(dd),cif:dd==null?null:vx(cc||0),tot:dd==null?null:vx(dd+(cc||0)),sub:(u===null||(x.g&&!_inc.has(_i)))?null:vx(u),origen:_op+(dd==null?"⚠ "+(x.motivo||"sin costo"):fuente)})})}
-  if(ens&&o.dir!==null){var _mpE=function(cod,prof){var r=MAS&&MAS.items&&MAS.items[cod];if(!r||prof>6)return null;if(r.ensamble){var t=0;var cs=r.comps||[];for(var q=0;q<cs.length;q++){if(cs[q].g)return null;var v=_mpE(cs[q].cod,prof+1);if(v===null)return null;t+=v*(cs[q].uso||0)}return t+0}return(r.estado==="ok"&&r.mpU!=null)?r.mpU:null};
+    var u=dd==null?null:(dd+(cc||0))*x.uso;var _op=x.g?(_inc.has(_i)?"opción "+x.g+" (estándar) · ":"opción "+x.g+" (no incluida en el costo) · "):"";var _mc=dd==null?null:_mpE(x.cod,0),_mci=MAS&&MAS.items?MAS.items[x.cod]:null,_mct=(_mci&&_mci.mp&&_mci.mp!=="componentes")?(_mci.mp+(typeof descMP==="function"&&descMP(_mci.mp)?" · "+descMP(_mci.mp):"")):"";o.comps.push({cod:x.cod,desc:x.desc,uso:x.uso,mm:x.mm,mp:_mct,mpU:_mc===null?null:vx(Math.min(_mc,dd)),opU:_mc===null?null:vx(Math.max(0,dd-Math.min(_mc,dd))),dir:dd==null?null:vx(dd),cif:dd==null?null:vx(cc||0),tot:dd==null?null:vx(dd+(cc||0)),sub:(u===null||(x.g&&!_inc.has(_i)))?null:vx(u),origen:_op+(dd==null?"⚠ "+(x.motivo||"sin costo"):fuente)})})}
+  if(ens&&o.dir!==null){
    var _t=0,_ok=true,_bi=bomIncluidos(m.comps||[],null);(m.comps||[]).forEach(function(x,_i){if(!_ok||(x.g&&!_bi.has(_i)))return;var v=_mpE(x.cod,0);if(v===null){_ok=false;return}_t+=v*(x.uso||0)});
    if(_ok){var _mp=Math.min(_t,f.directo);o.mpU=vx(_mp);o.opU=vx(Math.max(0,f.directo-_mp))}}
   return o})}
@@ -3643,8 +3644,8 @@ window.expDescargar=function(){if(corriendo){alert("Se está calculando: esperá
   for(var i=1;i<=14;i++){var c=row.getCell(i);c.border=borde;c.alignment=Object.assign({vertical:"middle",wrapText:i===2||i===5||i===14},c.alignment||{});c.font={size:9,bold:i===1||i===11||esE};if(esE)c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFEDE9FE"}}}
   if(o.tipo==="Comprado")row.getCell(4).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFFEF3C7"}};
   if(o.tot===null){row.getCell(1).font={size:9,bold:true,color:{argb:"FF94A3B8"}};row.getCell(14).font={size:9,color:{argb:"FFB45309"}}}
-  o.comps.forEach(function(x){var cr=ws.getRow(r++);cr.outlineLevel=1;cr.getCell(1).value="   └ "+x.cod;cr.getCell(2).value=x.desc+(x.mm?"":"   ×"+x.uso);cr.getCell(4).value="Componente";cr.getCell(6).value=x.mm?x.mm+" mm":x.uso*o.qty;if(!x.mm)cr.getCell(6).numFmt="#,##0";
-   num(cr.getCell(9),x.dir);num(cr.getCell(10),x.cif);num(cr.getCell(11),x.tot);num(cr.getCell(12),x.sub);cr.getCell(14).value=x.origen;
+  o.comps.forEach(function(x){var cr=ws.getRow(r++);cr.outlineLevel=1;cr.getCell(1).value="   └ "+x.cod;cr.getCell(2).value=x.desc+(x.mm?"":"   ×"+x.uso);cr.getCell(4).value="Componente";cr.getCell(5).value=x.mp||null;cr.getCell(6).value=x.mm?x.mm+" mm":x.uso*o.qty;if(!x.mm)cr.getCell(6).numFmt="#,##0";
+   num(cr.getCell(7),x.mpU);num(cr.getCell(8),x.opU);num(cr.getCell(9),x.dir);num(cr.getCell(10),x.cif);num(cr.getCell(11),x.tot);num(cr.getCell(12),x.sub);cr.getCell(14).value=x.origen;
    for(var i=1;i<=14;i++){var c=cr.getCell(i);c.border=borde;c.alignment=Object.assign({vertical:"middle",wrapText:i===2||i===14,indent:i===2?1:0},c.alignment||{});c.font={size:8,color:{argb:i===14&&/⚠/.test(x.origen)?"FFB91C1C":"FF64748B"}};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFF8FAFC"}}}})});
  ws.autoFilter={from:{row:4,column:1},to:{row:r-1,column:14}};
  ws.addConditionalFormatting({ref:"M5:M"+(r-1),rules:[{type:"dataBar",cfvo:[{type:"min"},{type:"max"}],color:{argb:"FF93C5FD"}}]});
