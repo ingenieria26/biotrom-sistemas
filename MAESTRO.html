@@ -2210,6 +2210,22 @@ function impReservaMostrar(R){var old=document.getElementById("impModal");if(old
   try{if(window._ppRecalc)window._ppRecalc();if(window._ppFilter)window._ppFilter()}catch(e){}
   if(window.rebuildMPPlan)setTimeout(window.rebuildMPPlan,100);
   toastMsg((ok?"✔ ":"⚠ ")+"MP reservada a "+R.nof+" OF en producción: "+cods.length+" MP. PEDIR MP usa stock − reservado. "+Object.keys(ofo).length+" productos en producción se restan del Fabricar",ok)}}
+/* ===== OF en produccion de PI, automatico desde la nube (maestro_mp/of_pi, lo sube of_pi_a_maestro.py): reemplaza soltar el CSV a mano ===== */
+window.mxOFAuto=function(){
+ var url="https://iniciobt2-default-rtdb.firebaseio.com/maestro_mp/of_pi.json";
+ return fetch(url).then(function(r){return r.ok?r.json():null}).then(function(D){
+  if(!D||!Array.isArray(D.rows)||!D.rows.length)return;
+  var pl=impPlanData().length;if(pl<200)return;
+  var ts=+D.ts||0,loc=null;try{loc=JSON.parse(localStorage.getItem("btmp2_mp_reserva")||"null")}catch(e){}
+  if(loc&&loc.f&&(loc.src!=="nube"?loc.f>=ts:(loc.f===ts&&loc.pl===pl)))return;
+  var R=impReservaCalc([["Numero","Estado","Medidas"]].concat(D.rows.map(function(x){return[x[0],x[1],x[2]]})));if(!R)return;
+  var m={},ofo={};Object.keys(R.mp).forEach(function(c){m[c]=Math.round(R.mp[c])});Object.keys(R.ofq||{}).forEach(function(c){var v=Math.round(R.ofq[c]);if(v>0)ofo[c]=v});
+  var ok=true;try{localStorage.setItem("btmp2_mp_reserva",JSON.stringify({f:ts,n:R.nof,mp:m,of:ofo,src:"nube",pl:pl}))}catch(e){ok=false}
+  try{if(window._ppRecalc)window._ppRecalc();if(window._ppFilter)window._ppFilter()}catch(e){}
+  if(window.rebuildMPPlan)setTimeout(window.rebuildMPPlan,100);
+  toastMsg((ok?"✔ ":"⚠ ")+R.nof+" OF en producción de PI ("+new Date(ts).toLocaleDateString("es-AR")+"): "+Object.keys(ofo).length+" productos se restan de lo que hay que fabricar",ok)
+ }).catch(function(){})};
+(function(){var go=function(){try{window.mxOFAuto()}catch(e){}};document.addEventListener("DOMContentLoaded",function(){setTimeout(go,4000);setTimeout(go,12000)});if(document.readyState!=="loading"){setTimeout(go,4000);setTimeout(go,12000)}})();
 /* ===== Al leer el MAESTRO.xlsx: si el codigo de MP no existe en Maestro MP / Stock MP se cambia por uno que exista de la misma medida (o la mas cercana) ===== */
 function mpNorm(d){return String(d||"").toUpperCase().normalize("NFD").replace(/[̀-ͯ]/g,"")}
 var MPF_FAST={TORNILLO:1,BULON:1,TUERCA:1,ARANDELA:1};
