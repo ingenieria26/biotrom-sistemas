@@ -129,6 +129,7 @@ td.pr b{display:block;font-size:12.5px;font-family:'JetBrains Mono',monospace}td
     </div>
 
     <div class="tabs" id="tabs">
+      <div class="tab" data-t="plan">Cuánto fabricar</div>
       <div class="tab on" data-t="prod">Productos</div>
       <div class="tab" data-t="grp">Grupos</div>
       <div class="tab" data-t="cli">Clientes</div>
@@ -168,6 +169,7 @@ const tick = () => new Promise(r => setTimeout(r, 30));
 const LSK = 'bt_proy_v2';
 let PREF = { h: 6, est: true, tab: 'prod', grp: '*' };
 try { Object.assign(PREF, JSON.parse(localStorage.getItem(LSK) || '{}')); } catch (e) {}
+if (!PREF.planVisto) { PREF.tab = 'plan'; PREF.planVisto = 1; }
 const savePref = () => { try { localStorage.setItem(LSK, JSON.stringify(PREF)); } catch (e) {} };
 
 // ═══════════════ nube ═══════════════
@@ -252,6 +254,8 @@ function calcular() {
     Object.assign(p, { grp: p.k.slice(0, 4), s12: r.s12, sp: r.sp, g: r.g, gp: r.gp, Lv: r.Lv, sd: r.sd, F, fH, band, conf: r.conf, nv: r.nv, stock, alc, rep, pr,
       fab: stock == null ? null : Math.max(0, Math.ceil(fH - stock)), ult: (() => { for (let t = T - 1; t >= 0; t--) if (p.y[t] > 0) return t; return -1; })() });
   }
+  M = { meses, T, prods, G: {}, S, Sr, tot, fut, g0, hoy, H };
+  prods.forEach(p => p.fab = p.stock == null ? null : 0); planCalc(); const PLAN = M.plan, BT = M.bt;
   // grupos: nombre = descripción del más vendido
   const G = {}; for (const p of prods) { const x = G[p.grp] = G[p.grp] || { g: p.grp, ps: [], y: Array(T).fill(0), F: Array(24).fill(0) }; x.ps.push(p); p.y.forEach((v, t) => x.y[t] += v); p.F.forEach((v, h) => x.F[h] += v); }
   for (const x of Object.values(G)) { x.ps.sort((a, b) => b.s12 - a.s12); x.nombre = nombreGrupo(x.ps); x.s12 = sum(x.y.slice(-12)); x.sp = sum(x.y.slice(-24, -12)); x.fH = sum(x.F.slice(0, H));
@@ -260,7 +264,7 @@ function calcular() {
   for (const x of Object.values(G)) { const k = 'F' + x.fam, f = G[k] = G[k] || { g: k, fam: x.fam, esFam: 1, nombre: FAMS[x.fam], ps: [], gs: [], y: Array(T).fill(0), F: Array(24).fill(0), s12: 0, sp: 0, fH: 0, stock: 0, riesgo: 0, fab: 0 };
     f.gs.push(x); f.ps.push(...x.ps); x.y.forEach((v, t) => f.y[t] += v); x.F.forEach((v, h) => f.F[h] += v); for (const c of ['s12', 'sp', 'fH', 'stock', 'riesgo', 'fab']) f[c] += x[c]; }
   for (const x of Object.values(G)) if (x.esFam) { x.gs.sort((a, b) => b.s12 - a.s12); x.ps.sort((a, b) => b.s12 - a.s12); }
-  M = { meses, T, prods, G, S, Sr, tot, fut, g0, hoy, H };
+  M = { meses, T, prods, G, S, Sr, tot, fut, g0, hoy, H, plan: PLAN, bt: BT };
 }
 // variación mes a mes de una serie (últimos 12 meses, sin el efecto del mes del año)
 function sdSerie(y) { const d = y.slice(-12).map((v, j) => v / M.S[M.meses[M.T - 12 + j].m]), m = sum(d) / 12; return Math.sqrt(sum(d.map(v => (v - m) ** 2)) / 11); }
@@ -330,7 +334,7 @@ function render() {
     [fmt(s12), 'vendidas en los últimos 12 meses', `<span class="${g > 0.02 ? 'up' : g < -0.02 ? 'down' : 'flat'}">${pct(g)}</span> contra los 12 anteriores (${fmt(sp)})`],
     [fmt(fH), `se proyectan para los próximos ${H} meses`, `entre ${fmt(Math.max(0, fH - bandT))} y ${fmt(fH + bandT)} · ${MESES[M.fut[0].m]} a ${MESES[M.fut[H - 1].m]} ${M.fut[H - 1].y}`],
     [`<span style="color:${riesgo.length ? 'var(--red)' : 'var(--green)'}">${fmt(riesgo.length)}</span>`, `productos se quedan sin stock en ${H} meses`, D.hayStk ? `${fmt(urg.length)} en menos de 1 mes · stock del MAESTRO` : 'falta el stock del MAESTRO'],
-    [fmt(fab), `piezas a fabricar para cubrir ${H} meses`, `proyección − stock, en ${fmt(bps.filter(p => p.fab > 0).length)} productos`],
+    [fmt(fab), `piezas a fabricar para cubrir ${H} meses`, `con deudas, OF y seguridad, en ${fmt(bps.filter(p => p.fab > 0).length)} productos · ver Cuánto fabricar`],
   ].map(([v, l, s]) => `<div class="tile"><div class="v">${v}</div><div class="l">${l}</div><div class="s">${s}</div></div>`).join('');
   // gráfico principal
   const hist = M.meses.map((x, t) => ({ v: base.y[t], l: etMes(x) }));
@@ -408,6 +412,7 @@ function vista(bps) {
       <div class="tw"><table class="heat"><thead><tr><th style="text-align:left">Familia / grupo</th>${MESES.map(m => `<th style="text-align:center">${m}</th>`).join('')}</tr></thead><tbody>
       ${gl.map(x => { const a = Array(12).fill(0), c = Array(12).fill(0); x.y.forEach((v, t) => { a[M.meses[t].m] += v; c[M.meses[t].m]++; }); const pm = a.map((s, i) => c[i] ? s / c[i] : 0), mm = sum(pm) / 12 || 1;
         return `<tr class="${x.esFam ? 'fam' : 'sg'}"><td style="text-align:left" class="pr">${x.esFam ? `<b class="fn">${esc(famL(x.fam))}</b>` : `<b>${esc(x.g)}</b><span>${esc(x.nombre)}</span>`}</td>${pm.map((s, i) => { const r = s / mm; return `<td style="background:${col(r)};color:${fg(r)}" title="${MESL[i]}: ${fmt(r * 100)}">${fmt(r * 100)}</td>`; }).join('')}</tr>`; }).join('')}</tbody></table></div>`;
+  } else if (TAB === 'plan') { vistaPlan();
   } else if (TAB === 'inm') { vistaInm();
   } else if (TAB === 'acc') { vistaAcc(bps);
   } else {
@@ -498,8 +503,8 @@ function vistaInm() {
 
 // ═══════════════ qué tan bien acertó la proyección (prueba hacia atrás) ═══════════════
 // Se repite la proyección como si se hubiera hecho hace H meses (con las ventas que había hasta ese momento) y se compara con lo que se vendió de verdad.
-function backtest() {
-  const H = PREF.h, key = H + '|' + PREF.est; M.bt = M.bt || {}; if (M.bt[key]) return M.bt[key];
+function backtest(Hh) {
+  const H = Hh || PREF.h, key = H + '|' + PREF.est; M.bt = M.bt || {}; if (M.bt[key]) return M.bt[key];
   const T = M.T, orig = [];
   for (let o = H; o <= H + 5 && T - o >= 12; o++) {
     const mt = M.meses.slice(0, T - o), ys = M.prods.map(p => p.y.slice(0, T - o)), gl = modeloGlobal(mt, ys, PREF.est), fut = futuro(mt[mt.length - 1], H), filas = [];
@@ -575,6 +580,330 @@ function vistaAcc(bps) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(c0.fs.map(x => ({ Codigo: x.k, Descripcion: x.desc, Proyectado: +x.f.toFixed(1), Vendido: +x.a.toFixed(1), Diferencia: +(x.f - x.a).toFixed(1), Confianza: ['', 'baja', 'media', 'alta'][x.conf], 'En el rango': Math.abs(x.f - x.a) <= x.band ? 'si' : 'no' }))), 'Productos ' + dsde.replace(' ', '-'));
     XLSX.writeFile(wb, `Acierto_proyeccion_${H}m_${new Date().toISOString().slice(0, 10)}.xlsx`);
   };
+}
+
+// ═══════════════ plan de fabricación: cuánto fabricar para cubrir N meses ═══════════════
+// A fabricar = demanda proyectada (demora de fabricación + meses a cubrir) + stock de seguridad + deudas con clientes − stock PT − OF abiertas en PI
+const PL0 = { lt: 1, ns: 90, src: 'mix', sesgo: true, ofPlan: true, lote: 1 };
+PREF.plan = Object.assign({}, PL0, PREF.plan || {});
+const ZNS = { 80: 0.84, 90: 1.28, 95: 1.64 };
+let PLV = 'prod', PLF = 'fab', PLQ = '', PLS = { k: 'prio', d: 1 };
+
+async function cargarPlan() {
+  const [of, prod, fc, deu] = await Promise.all([getJ('maestro_mp/of_pi'), getJ('stock_mp/prod'), getJ('proyeccion_ventas/fc'), getJ('proyeccion_ventas/deudas')]);
+  ponerOF(of); D.prod = prod || {}; D.fc = fc; D.deu = deu && deu.rows ? deu : null; D.cand = null;
+}
+const reemp = k => (window.BiotromReemplazos && BiotromReemplazos.map[k]) || k;
+function ponerOF(o) {
+  D.of = {}; D.ofAt = o && o.ts || 0; D.ofN = 0;
+  const rows = o && o.rows ? (Array.isArray(o.rows) ? o.rows : Object.values(o.rows)) : [];
+  for (const r of rows) { if (!r) continue;
+    for (const it of String(r[2] || '').split(' / ')) { const m = it.trim().match(/^(\S+)\s+-\s+.*:\s*([\d.,]+)\s*u/i); if (!m) continue;
+      const k = reemp(norm(m[1])); (D.of[k] = D.of[k] || []).push({ id: String(r[0] || '').trim(), st: r[1] || '', q: parseFloat(m[2].replace(',', '.')) || 0, fin: r[4] || '' }); D.ofN++; } }
+}
+const ofCuenta = x => PREF.plan.ofPlan || !/planificada/i.test(x.st);
+const enOF = k => sum((D.of[k] || []).filter(ofCuenta).map(x => x.q));
+
+// ── deudas (Sheet "DEUDAS / PRODUCTO TERMINADO"): descripción → código ──
+const DEU_SEED = [
+ ['26/1/2026','TLIF PLANO 9',1,'2IC01','','pendiete de diseño por falta de planos base'],
+ ['09/09','TORNILLO CANULADO Ø7 R32 X 65',3,'SUELTOS VARIOS 1 / 4fc6t/ 4FC4T','','PROCESO DE COMPRA PEDIDO DE COTIZACION-'],
+ ['29/09','TORNILLO CANULADO Ø 7 R 32 X 70 TI ( 2 PARA CADA CAJA)',4,'4FC1T/4FC2T','','OF SIN COMENZAR'],
+ ['6/10','PLACA TIBIA DISTAL DER X 12ORIF',1,'4C12T','13/11','PROCESO DE CORTE'],
+ ['14/10','CLAVO TIBIA SUPRAPATELAR Ø8 X 340 + END CAP',1,'5KCS1T','ENERO','YA COMPRADOS IMPORTACION'],
+ ['16/10','CABEZA Ø 28 + 3 (CR CO)',1,'6CC04','','en stand by por cambio de diseño / 11/11 se empezaron piezas urgentes a pedido de ernesto'],
+ ['16/10','CLAVO TIBIA SUPRAPATELAR Ø10 X 360 + END CAP',1,'5KCS3T','ENERO','YA COMPRADOS IMPORTACION'],
+ ['21/10','PLACA TIBIA PROXIMAL 13 ORIF IZQ',1,'4MC04','2/11','CORTE LASER'],
+ ['26/10','placa tibia proximal en L modelo nuevo 11 orif izq',1,'4C17T','23/11','definicion de compra'],
+ ['27/10','PLACA TIBIA POSTERIOR 5',3,'4C15T / 4L11T / 4c12t','13/11','PROCESO DE COMPRA'],
+ ['27/10','PLACA DIVERGENTE 275MM 6+10 DERECHA',1,'4DC7X','','ESPERANDO CONCLUSION DE FLORENCIA/ ERNESTO'],
+ ['27/10','PLACA TIBIA POSTERIOR X3 ORIF',1,'4C15T','13/11/2026','PROCESO DE COMPRA'],
+ ['30/10','PLACA TIBIA DISTAL 12 ORIF DERECHA',1,'4LC03','13/11','CORTE'],
+ ['03/11','CLAVO TIBIA SUPRAPATELAR Ø10 X 360 + END CAP',1,'','ENERO','YA COMPRADOS IMPORTACION'],
+ ['13/11','celda Ø12 x 45',1,'IMS LOBO DARIO','18/12',''],
+ ['19/11','TORNILLO CANULADO Ø7 X 40 R16',1,'4FC4T','27/11',''],
+ ['30/11','PLACA DIVERGENTE 6+10 IZQ',1,'4DC07','','ESPERANDO CONCLUSION DE FLORENCIA/ ERNESTO'],
+ ['30/11','TORNILLO CIGOMATICO 55° X 45',2,'6GC1T','',''],
+ ['2/12','tornillo canulado Ø4 X 35',1,'4EC6T','11/12','PROCESO DE COMPRA'],
+ ['4/12','SEMI ARO 16CM INOX',4,'1EC01','',''],
+ ['4/12','TORNILLO DE interferencia Ø7x20',1,'4GC07','16/12','of sin comenzar'],
+ ['7/12','CLAVO TIBIA SUPRAPATELAR Ø8 X 260 + END CAP',1,'5KC51T','ENERO','YA COMPRADOS IMPORTACION'],
+ ['7/12','MICRO PLACA RECTA PUENTE LARGO Ø2 X 6 ORIF',1,'2KC02','14/12','PROCESO DE COMPRA'],
+ ['7/12','MICRO TORNILLO PARA LAMINO Ø2,7 X 6',5,'2KC02','','PROCESO DE COMPRA'],
+ ['7/12','CLAVO TIBIA SUPRAPATELAR Ø8 X 340 + END CAP',1,'5KCS3T','ENERO','YA COMPRADOS IMPORTACION'],
+ ['11/12','SEMIAROS INOX 16MM',4,'','',''],
+ ['14/12','micro tornillo 2 x 16 mm',6,'1 GMRS / 5 x 4ac06','23/12','PROCESO DE COMPRA'],
+ ['14/12','CLAVO TOBILLO MULTIACERROJADO Ø10 X 200 DER',1,'5IC10','',''],
+ ['15/12','SEMI AROS 16CM INOX',4,'1EC01','',''],
+ ['21/12','PLACA VOLAR POLIAXIAL IZQ 3 ORIF',1,'4C10T','23/12','PROCESO DE COMPRA'],
+ ['21/12','PLACA VOLAR POLIAXIAL der 4 ORIF',1,'4CC07','23/12','PROCESO DE COMPRA'],
+];
+const SINON = { DERECHA: 'DER', DERECHO: 'DER', IZQUIERDA: 'IZQ', IZQUIERDO: 'IZQ', ORIFICIOS: 'ORIF', ORIFICIO: 'ORIF', AGUJEROS: 'ORIF', TORN: 'TORNILLO', TORNILLOS: 'TORNILLO', AROS: 'ARO', SEMIAROS: 'SEMI ARO', SEMIARO: 'SEMI ARO', CLAVOS: 'CLAVO', PLACAS: 'PLACA', BLOQ: 'BLOQUEADO', BLOQUEADA: 'BLOQUEADO', LAMINO: 'LAMINOPLASTIA', MULTIBLOQUEADO: 'MULTIACERROJADO', POLIAX: 'POLIAXIAL', CIGOMATICOS: 'CIGOMATICO' };
+const STOP = new Set(['X', 'DE', 'DEL', 'P', 'PARA', 'CON', 'EN', 'Y', 'MM', 'CM', 'ORIF', 'D', 'LA', 'EL', 'A', 'STD', 'MODELO', 'NUEVO', 'CADA', 'CAJA', 'T', 'TI', 'INOX', 'U', 'UN']);
+function tokDeu(s) {
+  let t = String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\(\s*\d+\s*PARA[^)]*\)/g, ' ')
+    .replace(/\+\s*END\s*CAP/g, ' ').replace(/Ø|∅|DIAM\.?/g, ' ').replace(/[º°]/g, ' ').replace(/(\d),(\d)/g, '$1.$2')
+    .replace(/(\d)([A-Z])/g, '$1 $2').replace(/([A-Z])(\d)/g, '$1 $2').replace(/[^A-Z0-9.+\- ]/g, ' ').replace(/\.(?!\d)/g, ' ').replace(/([+-])\s*(\d)/g, ' $1$2').replace(/[+-](?!\d)/g, ' ');
+  const out = [];
+  for (let w of t.split(/\s+/)) { if (!w) continue; w = SINON[w] || w; for (const x of w.split(' ')) if (x && !STOP.has(x)) out.push(x); }
+  return out;
+}
+const esNum = w => /^[+-]?\d+(\.\d+)?$/.test(w);
+const numEq = (a, b) => parseFloat(a) === parseFloat(b) && (/^[+-]/.test(a) === /^[+-]/.test(b) ? a[0] === b[0] || !/^[+-]/.test(a) : true);
+function materialDe(desc, caja) {
+  const d = ' ' + String(desc || '').toUpperCase() + ' ';
+  if (/\bINOX\b|\(X\)/.test(d)) return 'X';
+  if (/\bTI\b|TITANIO|\(T\)/.test(d)) return 'T';
+  if (/CR\s*CO|CROMO/.test(d)) return 'C';
+  const c = String(caja || '').toUpperCase().split(/[\/ ]/).map(x => x.trim()).filter(x => /^\d[A-Z0-9]{3,}$/.test(x));
+  if (c.length) { const l = c[0].slice(-1); if (l === 'T' || l === 'X') return l; }
+  return null;
+}
+function famHint(caja) { const c = String(caja || '').trim(); return /^\d[A-Z]/.test(c) ? c[0] : null; }
+// cand: [{k, d (desc), act (bool), tk (tokens)}]
+function prepCand(list) { return list.map(c => Object.assign(c, { tk: tokDeu(c.d) })); }
+function matchDeu(desc, caja, cand) {
+  const q = tokDeu(desc); if (!q.length) return [];
+  const qn = q.filter(esNum), qw = q.filter(w => !esNum(w)), mat = materialDe(desc, caja), fam = famHint(caja);
+  const res = [];
+  for (const c of cand) {
+    const cn = c.tk.filter(esNum), cw = c.tk.filter(w => !esNum(w));
+    let hitW = 0; for (const w of qw) if (cw.some(x => x === w || (w.length >= 4 && x.length >= 4 && (x.startsWith(w) || w.startsWith(x))))) hitW++;
+    if (hitW === 0 || (qw.length >= 2 && hitW < 2 && qw.length > hitW + 1)) continue;
+    let s = hitW * 2 - (qw.length - hitW) * 0.8;
+    const usado = new Set(); let hitN = 0;
+    for (const n of qn) { const i = cn.findIndex((x, j) => !usado.has(j) && numEq(x, n)); if (i >= 0) { usado.add(i); hitN++; s += 3; } else s -= 2.5; }
+    s -= (cn.length - usado.size) * 0.9;
+    s -= Math.max(0, cw.length - hitW) * 0.15;
+    const lado = w => w.includes('DER') ? 'D' : w.includes('IZQ') ? 'I' : null, lq = lado(qw), lc = lado(cw);
+    if (lq && lc && lq !== lc) s -= 3;
+    if (mat) { const m3 = c.k.replace(/\s/g, '')[2]; s += m3 === mat ? 1.5 : (m3 === 'T' || m3 === 'X') ? -1.5 : 0; }
+    if (fam) s += c.k[0] === fam ? 1 : -2;
+    if (!c.act) s -= 1.5;
+    res.push({ k: c.k, d: c.d, s, hitN, nN: qn.length });
+  }
+  res.sort((a, b) => b.s - a.s);
+  return res.slice(0, 8);
+}
+function candidatos() {
+  if (D.cand) return D.cand;
+  const L = [], vis = new Set();
+  for (const [k, v] of Object.entries(D.prod || {})) { if (!v) continue; L.push({ k: norm(k), d: v[1] || '', act: v[0] === 'activo' }); vis.add(norm(k)); }
+  for (const [k, d] of Object.entries(D.stkDesc || {})) if (!vis.has(k)) { L.push({ k, d, act: true }); vis.add(k); }
+  return D.cand = prepCand(L.filter(c => c.d && !excluido(c.k)));
+}
+const estAuto = o => /compra|importaci|cotizaci/i.test(o || '') ? 'compra' : 'fab';
+function filaDeu(r, prev) {
+  const x = { f: String(r[0] ?? '').trim(), d: String(r[1] ?? '').trim(), q: parseFloat(String(r[2] ?? '').replace(',', '.')) || 0, c: String(r[3] ?? '').trim(), e: String(r[4] ?? '').trim(), o: String(r[5] ?? '').trim() };
+  const p = prev && prev[x.f + '|' + x.d];
+  if (p && p.man) { x.k = p.k; x.man = 1; } else { const m = matchDeu(x.d, x.c, candidatos()); x.k = m[0] && m[0].s >= 7 ? reemp(m[0].k) : ''; x.sc = m[0] ? +m[0].s.toFixed(1) : 0; }
+  x.est = p && p.estMan ? p.est : estAuto(x.o); if (p && p.estMan) x.estMan = 1;
+  return x;
+}
+function deudas() {
+  if (!D.deu) D.deu = { rows: DEU_SEED.map(r => filaDeu(r)), at: Date.UTC(2026, 11, 21), src: 'captura del Sheet del 21/12/2026 (todavía no se pegó el Sheet)', seed: 1 };
+  if (!Array.isArray(D.deu.rows)) D.deu.rows = Object.values(D.deu.rows || {});
+  return D.deu.rows;
+}
+function deudaPorCod() { const o = {}; for (const r of deudas()) if (r.k && r.est === 'fab' && r.q > 0) o[r.k] = (o[r.k] || 0) + r.q; return o; }
+function leerPegado(txt) {
+  const L = txt.replace(/\r/g, '').split('\n').map(l => l.split('\t')).filter(r => r.some(c => c.trim()));
+  if (!L.length) throw new Error('no hay nada pegado');
+  let col = [0, 1, 2, 3, 4, 5], ini = 0;
+  const hi = L.findIndex(r => r.some(c => /descrip/i.test(c)));
+  if (hi >= 0) { const h = L[hi].map(c => plain(c)); const f = w => h.findIndex(c => c.includes(w)); col = [f('fecha'), f('descrip'), f('deuda'), f('caja'), f('entrega'), f('observ')]; ini = hi + 1;
+    if (col[1] < 0 || col[2] < 0) throw new Error('no encontré las columnas DESCRIPCION y DEUDA'); }
+  else if (L[0].length < 3) throw new Error('pegá las columnas FECHA a OBSERVACIONES (A a F)');
+  const prev = {}; for (const r of deudas()) prev[r.f + '|' + r.d] = r;
+  const out = [];
+  for (const r of L.slice(ini)) { const v = col.map(i => i >= 0 ? r[i] : ''); const x = filaDeu(v, prev); if (!x.d || !(x.q > 0)) continue; out.push(x); }
+  if (!out.length) throw new Error('no encontré filas con descripción y deuda');
+  return out;
+}
+let _gd = 0;
+function guardarDeu() { clearTimeout(_gd); _gd = setTimeout(async () => { try { const x = Object.assign({}, D.deu); delete x.seed; await putJ('proyeccion_ventas/deudas', x); D.deu.seed = 0; } catch (e) { toast('No se pudieron guardar las deudas en la nube: ' + e.message); } }, 400); }
+
+// ── proyección de consumos 2027 (Excel con modelo por familia + clientes) ──
+const MES3 = { ene: 0, feb: 1, mar: 2, abr: 3, may: 4, jun: 5, jul: 6, ago: 7, sep: 8, oct: 9, nov: 10, dic: 11 };
+function leerFc(wb, nombre) {
+  const sh = wb.Sheets['Consumo_codigo']; if (!sh) throw new Error('no tiene la hoja Consumo_codigo');
+  const R = XLSX.utils.sheet_to_json(sh, { header: 1, raw: true, defval: null });
+  const h = (R[0] || []).map(c => plain(c)), ic = h.findIndex(c => c.startsWith('codigo')), mc = [];
+  h.forEach((c, i) => { const m = c.match(/^(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)-(\d{2})$/); if (m) mc.push({ i, t: (2000 + +m[2]) * 12 + MES3[m[1]] }); });
+  if (ic < 0 || !mc.length) throw new Error('no encontré Código y las columnas de meses (Ene-27…)');
+  mc.sort((a, b) => a.t - b.t); const t0 = mc[0].t, n = mc[mc.length - 1].t - t0 + 1, k = {};
+  for (const r of R.slice(1)) { if (!r || !r[ic]) continue; const c = reemp(norm(r[ic])); const a = k[c] = k[c] || Array(n).fill(0); mc.forEach(x => a[x.t - t0] += +r[x.i] || 0); }
+  for (const c of Object.keys(k)) k[c] = k[c].map(v => Math.round(v * 100) / 100);
+  // sesgo medido por el propio Excel (hoja Backtest): promedio de los 3 últimos cortes por horizonte
+  const bias = {}; const bt = wb.Sheets['Backtest'];
+  if (bt) { const B = XLSX.utils.sheet_to_json(bt, { header: 1, raw: true, defval: null }), hb = (B[0] || []).map(c => plain(c)), ih = hb.findIndex(c => c.includes('horizonte')), ie = hb.findIndex(c => c.includes('error forecast final'));
+    if (ih >= 0 && ie >= 0) for (const H of [3, 6, 12]) { const e = B.slice(1).filter(r => r && +r[ih] === H && typeof r[ie] === 'number').map(r => r[ie]).slice(-3); if (e.length) bias[H] = Math.round(sum(e) / e.length * 1000) / 1000; } }
+  return { file: nombre, at: Date.now(), t0, n, k, bias, nk: Object.keys(k).length };
+}
+async function subirFc(f) {
+  try {
+    busy('Leyendo ' + f.name + '…'); await tick();
+    const x = leerFc(XLSX.read(await f.arrayBuffer(), { type: 'array' }), f.name);
+    const tot = sum(Object.values(x.k).map(a => sum(a)));
+    if (!confirm(`${fmt(x.nk)} códigos · ${etMes({ y: Math.floor(x.t0 / 12), m: x.t0 % 12 })} a ${etMes({ y: Math.floor((x.t0 + x.n - 1) / 12), m: (x.t0 + x.n - 1) % 12 })} · ${fmt(tot)} piezas en total.\n\nSe guarda en la nube para todos y se mezcla con la proyección de esta herramienta. ¿Seguir?`)) { busy(); return; }
+    busy('Guardando en la nube…'); await putJ('proyeccion_ventas/fc', x); D.fc = x; calcular(); render(); busy(); toast('Proyección 2027 cargada');
+  } catch (e) { busy(); alert('No se pudo cargar: ' + e.message); }
+}
+
+// ── cálculo ──
+const hzB = n => n <= 4.5 ? 3 : n <= 9 ? 6 : 12;
+function sesgos(N) {
+  const P = PREF.plan, Hb = hzB(P.lt + N);
+  let dm = null; try { const bt = backtest(Hb), ds = bt.map(b => statsBt(b.filas).dif).filter(v => v != null); if (ds.length) dm = sum(ds) / ds.length; } catch (e) {}
+  const dx = D.fc && D.fc.bias ? D.fc.bias[Hb] ?? null : null;
+  const k = d => d == null || !P.sesgo ? 1 : Math.max(0.8, Math.min(1.35, 1 / (1 + d)));
+  return { Hb, dm, dx, kM: k(dm), kX: k(dx) };
+}
+const ahoraT = () => { const n = new Date(), dim = new Date(n.getFullYear(), n.getMonth() + 1, 0).getDate(); return n.getFullYear() * 12 + n.getMonth() + (n.getDate() - 1) / dim; };
+const pesos = (t0, t1) => M.fut.map(f => { const t = f.y * 12 + f.m; return Math.max(0, Math.min(t + 1, t1) - Math.max(t, t0)); });
+const fechaT = t => { const i = Math.floor(t), d = Math.min(28, 1 + Math.round((t - i) * 30)); return d + ' ' + MESES[i % 12] + ' ' + String(Math.floor(i / 12)).slice(2); };
+function planCalc() {
+  const P = PREF.plan, N = PREF.h, z = ZNS[P.ns] || 1.28, sg = sesgos(N), t0 = ahoraT(), tL = t0 + P.lt, tE = tL + N;
+  const wL = pesos(t0, tL), wN = pesos(tL, tE), wA = pesos(t0, t0 + 24);
+  const fc = D.fc, deu = deudaPorCod(), byK = {}; M.prods.forEach(p => byK[p.k] = p);
+  const codes = new Set([...M.prods.map(p => p.k), ...Object.keys(deu), ...Object.keys(D.of)]);
+  const rows = [];
+  for (const k of codes) {
+    if (excluido(k)) continue;
+    const p = byK[k], pr = D.prod && D.prod[k], act = !pr || pr[0] === 'activo';
+    const fx = fc && fc.k && fc.k[k];
+    const F = M.fut.map((f, h) => {
+      if (!act) return 0;
+      const m = p ? p.F[h] * sg.kM : 0, j = f.y * 12 + f.m - (fc ? fc.t0 : 0), x = fx && j >= 0 && j < fc.n ? fx[j] * sg.kX : null;
+      return x == null || P.src === 'modelo' ? m : P.src === 'excel' ? x : (m + x) / 2;
+    });
+    const dL = sum(F.map((v, h) => v * wL[h])), dN = sum(F.map((v, h) => v * wN[h])), dem = dL + dN;
+    const ss = p && act ? Math.min(dem * 0.5, z * p.sd * sg.kM * Math.sqrt(P.lt + N)) : 0;
+    const de = deu[k] || 0, stock = p ? p.stock : (D.stk[k] ?? null), st = stock || 0, of = enOF(k);
+    let fab = Math.max(0, dem + ss + de - st - of); fab = fab < 0.5 ? 0 : Math.max(P.lote, Math.ceil(fab));
+    // hasta cuándo alcanza lo que hay (stock + OF), cubriendo primero las deudas
+    let disp = st + of - de, alc = null;
+    if (disp < 0) alc = t0; else { for (let h = 0; h < 24; h++) { const d = F[h] * wA[h]; if (d <= 0) continue; if (disp < d) { alc = Math.max(t0, M.fut[h].y * 12 + M.fut[h].m) + wA[h] * disp / d; break; } disp -= d; } }
+    const prio = fab <= 0 ? 4 : st + of < de || (alc != null && alc < tL) ? 1 : alc != null && alc < tL + 1 ? 2 : 3;
+    if (!fab && !de && !of && !(dem >= 0.5)) continue;
+    const desc = (p && p.desc) || (pr && pr[1]) || D.stkDesc[k] || '';
+    rows.push({ k, desc, p, act, dem, dL, dN, ss, de, stock, of, fab, alc, prio, mes: dN / N, fx: !!fx, F });
+    if (p) p.fab = fab;
+  }
+  M.plan = { rows, sg, t0, tL, tE, z, N };
+}
+const PRIO = { 1: ['p-red', 'urgente'], 2: ['p-amb', 'pronto'], 3: ['p-gry', 'planificar'], 4: ['p-grn', 'cubierto'] };
+function vistaPlan() {
+  const v = $('#view'), P = PREF.plan, Pm = M.plan, N = PREF.h;
+  const segH = (id, val, ops) => `<div class="seg" id="${id}">${ops.map(([x, l]) => `<button data-v="${x}" class="${String(val) === String(x) ? 'on' : ''}">${l}</button>`).join('')}</div>`;
+  const ctrl = `<div class="card"><div class="bar" style="margin:0;gap:14px">
+      <span class="lbl">Cubrir</span><b>${N} meses</b><span class="hint">(se cambia arriba en "Proyectar")</span>
+      <span class="lbl">Demora en fabricar</span>${segH('plLt', P.lt, [[0.5, '15 días'], [1, '1 mes'], [2, '2 meses'], [3, '3 meses']])}
+      <span class="lbl">Nivel de servicio</span>${segH('plNs', P.ns, [[80, '80 %'], [90, '90 %'], [95, '95 %']])}</div>
+    <div class="bar" style="margin:10px 0 0;gap:14px">
+      <span class="lbl">Proyección</span>${segH('plSrc', P.src, [['mix', 'Mezcla'], ['modelo', 'Solo esta herramienta'], ['excel', 'Solo Excel 2027']])}
+      <label class="chk"><input type="checkbox" id="plSes" ${P.sesgo ? 'checked' : ''}> Corregir el sesgo histórico</label>
+      <label class="chk"><input type="checkbox" id="plOf" ${P.ofPlan ? 'checked' : ''}> Contar OF planificadas</label>
+      <span class="lbl">Lote mínimo</span><input type="number" id="plLote" min="1" step="1" value="${P.lote}" style="width:70px;font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--border2);background:var(--surface2);color:var(--text)" aria-label="Lote mínimo"></div></div>`;
+  const sg = Pm.sg, sgT = `${sg.dm == null ? 'sin prueba' : pct(sg.dm)} esta herramienta${D.fc ? ` · ${sg.dx == null ? 'sin dato' : pct(sg.dx)} Excel` : ''}`;
+  const fuentes = `<div class="info" style="margin:0 0 12px">
+      <span>OF abiertas PI: <b>${D.ofN ? fmt(D.ofN) + ' renglones' : 'sin datos'}</b>${D.ofAt ? ' · al ' + new Date(D.ofAt).toLocaleDateString('es-AR') : ''}</span>
+      <span>Excel 2027: <b>${D.fc ? esc(D.fc.file) + ' · ' + fmt(D.fc.nk) + ' códigos' : 'no cargado'}</b> <label class="btn" style="padding:3px 10px">${D.fc ? 'Reemplazar' : 'Cargar'}<input type="file" id="plFc" accept=".xlsx" hidden></label></span>
+      <span>Deudas: <b>${fmt(deudas().length)} renglones</b> · ${D.deu.seed ? '<b style="color:var(--amber)">' + esc(D.deu.src) + '</b>' : esc(D.deu.src || '') + ' · ' + new Date(D.deu.at).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}</span>
+      <span>Sesgo histórico a ${sg.Hb} meses: ${sgT}${P.sesgo ? ` → se ajusta ×${fmt(sg.kM, 2)}${D.fc ? ' / ×' + fmt(sg.kX, 2) : ''}` : ' (sin corregir)'}</span></div>`;
+  const R = Pm.rows.filter(r => enSel(r.k)), conFab = R.filter(r => r.fab > 0), urg = R.filter(r => r.prio === 1);
+  const dTot = deudas().filter(r => r.q > 0), dFab = dTot.filter(r => r.est === 'fab'), dSin = dFab.filter(r => !r.k);
+  const tiles = `<div class="tiles">
+      <div class="tile"><div class="v">${fmt(sum(conFab.map(r => r.fab)))}</div><div class="l">piezas a fabricar</div><div class="s">en ${fmt(conFab.length)} productos · cubre hasta el ${fechaT(Pm.tE)}</div></div>
+      <div class="tile"><div class="v" style="color:${urg.length ? 'var(--red)' : 'var(--green)'}">${fmt(urg.length)}</div><div class="l">urgentes</div><div class="s">hay deuda sin cubrir o se acaba antes de que llegue lo que se mande hoy (${P.lt === 0.5 ? '15 días' : P.lt + (P.lt === 1 ? ' mes' : ' meses')})</div></div>
+      <div class="tile"><div class="v">${fmt(sum(dFab.map(r => r.q)))}</div><div class="l">piezas adeudadas a fabricar</div><div class="s">${fmt(dFab.length)} renglones · ${fmt(sum(dTot.filter(r => r.est === 'compra').map(r => r.q)))} más se compran afuera${dSin.length ? ` · <b style="color:var(--amber)">${dSin.length} sin código</b>` : ''}</div></div>
+      <div class="tile"><div class="v">${fmt(sum(R.map(r => r.of)))}</div><div class="l">piezas ya en OF</div><div class="s">se descuentan · ${fmt(sum(R.map(r => r.ss)))} piezas de stock de seguridad (${P.ns} %)</div></div></div>`;
+  const sub = `<div class="chips" style="margin-bottom:10px"><span class="chip ${PLV === 'prod' ? 'on' : ''}" data-pv="prod">Qué fabricar</span><span class="chip ${PLV === 'deu' ? 'on' : ''}" data-pv="deu">Deudas con clientes <b>${fmt(dTot.length)}</b></span><span class="chip ${PLV === 'como' ? 'on' : ''}" data-pv="como">Cómo se calcula</span></div>`;
+  let body = '';
+  if (PLV === 'prod') {
+    const q = plain(PLQ), cnt = { fab: conFab.length, urg: urg.length, deu: R.filter(r => r.de > 0).length, of: R.filter(r => r.of > 0 && !r.fab).length, all: R.length };
+    const ok = r => (PLF === 'all') || (PLF === 'fab' && r.fab > 0) || (PLF === 'urg' && r.prio === 1) || (PLF === 'deu' && r.de > 0) || (PLF === 'of' && r.of > 0 && !r.fab);
+    const key = { prio: r => -(r.prio * 1e6 - r.fab), k: r => r.k, dem: r => r.dem, de: r => r.de, stock: r => r.stock ?? -1, of: r => r.of, fab: r => r.fab, alc: r => -(r.alc ?? 1e9), mes: r => r.mes };
+    const f = key[PLS.k] || key.prio; let arr = R.filter(r => ok(r) && (!q || plain(r.k).includes(q) || plain(r.desc).includes(q)));
+    arr.sort((a, b) => { const x = f(a), y = f(b); return (x < y ? 1 : x > y ? -1 : 0) * PLS.d || b.fab - a.fab; });
+    const th = (k, l, n) => `<th class="${n ? 'n' : ''}" data-ps="${k}">${l}${PLS.k === k ? ` <span class="ar">${PLS.d > 0 ? '▼' : '▲'}</span>` : ''}</th>`;
+    const chips = [['fab', 'Hay que fabricar'], ['urg', 'Urgentes'], ['deu', 'Con deuda'], ['of', 'Cubierto por OF'], ['all', 'Todos']];
+    body = `<div class="bar" style="margin-bottom:10px"><input type="search" id="plq" placeholder="Buscar código o descripción…" value="${esc(PLQ)}" style="flex:1;min-width:220px" aria-label="Buscar producto"><button class="btn" id="plx">⬇ Excel del plan</button></div>
+      <div class="chips" style="margin-bottom:10px">${chips.map(c => `<span class="chip ${PLF === c[0] ? 'on' : ''}" data-pf="${c[0]}">${c[1]} <b>${fmt(cnt[c[0]])}</b></span>`).join('')}</div>
+      <div class="tw"><table><thead><tr>${th('k', 'Producto')}${th('mes', 'Por mes', 1)}${th('dem', `Demanda ${P.lt === 0.5 ? '½' : P.lt}+${N} m`, 1)}<th class="n">Seguridad</th>${th('de', 'Deuda', 1)}${th('stock', 'Stock', 1)}${th('of', 'En OF', 1)}${th('fab', 'A fabricar', 1)}${th('alc', 'Alcanza hasta')}${th('prio', 'Prioridad')}</tr></thead><tbody>
+      ${arr.slice(0, 600).map(r => `<tr class="r" data-k="${esc(r.k)}"><td class="pr"><b>${esc(r.k)}</b><span>${esc(r.desc)}${r.act ? '' : ' · <b style="color:var(--amber)">inactivo</b>'}</span></td><td class="n">${fmt(r.mes, r.mes < 10 ? 1 : 0)}</td><td class="n">${fmt(r.dem)}</td><td class="n">${r.ss >= 0.5 ? fmt(r.ss) : '–'}</td>
+        <td class="n" style="${r.de ? 'color:var(--red);font-weight:800' : ''}">${r.de ? fmt(r.de) : '–'}</td><td class="n">${r.stock == null ? '<span class="hint">sin dato</span>' : fmt(r.stock)}</td><td class="n">${r.of ? fmt(r.of) : '–'}</td>
+        <td class="n" style="font-weight:800;font-size:15px;color:${r.fab ? 'var(--amber)' : 'var(--text3)'}">${r.fab ? fmt(r.fab) : '–'}</td><td>${r.alc == null ? '<span class="hint">+2 años</span>' : r.alc <= Pm.t0 + 0.01 ? '<span class="pill p-red">no alcanza</span>' : fechaT(r.alc)}</td><td><span class="pill ${PRIO[r.prio][0]}">${PRIO[r.prio][1]}</span></td></tr>`).join('')}</tbody></table>
+      ${arr.length ? '' : '<div class="empty">Nada para mostrar con este filtro.</div>'}</div>
+      <p class="hint" style="margin-top:8px">${fmt(arr.length)} productos${arr.length > 600 ? ' (se ven los primeros 600; el Excel trae todos)' : ''}. Tocá uno para ver de dónde sale el número.</p>`;
+  } else if (PLV === 'deu') {
+    const rs = deudas();
+    body = `<div class="card"><h3>Pegar el Sheet de deudas</h3><div class="sub">En el Sheet <b>DEUDAS · PRODUCTO TERMINADO</b>, con el filtro puesto (solo lo pendiente), seleccioná de la columna A a la F con los títulos, copiá (Ctrl+C) y pegá acá (Ctrl+V). Se busca el código de cada descripción; si alguno quedó mal o vacío, corregilo en la tabla.</div>
+        <textarea id="plPaste" rows="3" style="width:100%;margin-top:8px;font:inherit;font-size:12.5px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--text);padding:8px" placeholder="Pegá acá las filas del Sheet…" aria-label="Pegar filas del Sheet de deudas"></textarea></div>
+      <div class="tw"><table><thead><tr><th>Fecha</th><th>Descripción en el Sheet</th><th class="n">Deuda</th><th>Caja</th><th>Observaciones</th><th>Código</th><th>¿Se fabrica?</th></tr></thead><tbody>
+      ${rs.map((r, i) => { const pp = r.k ? (M.prods.find(p => p.k === r.k) || null) : null, dsc = r.k ? (pp && pp.desc) || (D.prod[r.k] && D.prod[r.k][1]) || D.stkDesc[r.k] || '' : '';
+        return `<tr><td>${esc(r.f)}</td><td><b>${esc(r.d)}</b></td><td class="n"><b>${fmt(r.q)}</b></td><td class="hint">${esc(r.c)}</td><td class="hint" style="max-width:240px">${esc(r.o)}${r.e ? ' · entrega ' + esc(r.e) : ''}</td>
+          <td><select data-dk="${i}" aria-label="Código de ${esc(r.d)}" style="max-width:330px">${(() => { const m = matchDeu(r.d, r.c, candidatos()).map(x => reemp(x.k)); const ops = [...new Set([r.k, ...m].filter(Boolean))];
+            return `<option value="">— sin código —</option>` + ops.map(k => `<option value="${esc(k)}" ${k === r.k ? 'selected' : ''}>${esc(k)} · ${esc(((D.prod[k] && D.prod[k][1]) || D.stkDesc[k] || '').slice(0, 44))}</option>`).join('') + '<option value="?">otro código…</option>'; })()}</select>
+            ${r.k && !r.man && r.sc < 9 ? '<div class="hint" style="font-size:11px;color:var(--amber)">revisar: coincidencia dudosa</div>' : !r.k ? '<div class="hint" style="font-size:11px;color:var(--red)">elegí el código</div>' : ''}</td>
+          <td><select data-de="${i}" aria-label="Se fabrica o se compra"><option value="fab" ${r.est === 'fab' ? 'selected' : ''}>Se fabrica</option><option value="compra" ${r.est === 'compra' ? 'selected' : ''}>Se compra</option><option value="no" ${r.est === 'no' ? 'selected' : ''}>No contar</option></select></td></tr>`; }).join('')}</tbody></table></div>
+      <p class="hint" style="margin-top:8px">"Se fabrica" suma la deuda a lo que hay que fabricar de ese código. "Se compra" (observaciones con compra, importación o cotización) no se suma: ya se resuelve afuera. Los cambios se guardan en la nube para todos y se conservan cuando se vuelve a pegar el Sheet.</p>`;
+  } else {
+    body = `<div class="card"><h3>Cómo sale "a fabricar"</h3><div class="story" style="margin-top:8px">
+      <p><b>A fabricar = demanda + stock de seguridad + deudas − stock − OF abiertas</b>, redondeado para arriba (y al menos el lote mínimo).</p>
+      <p><b>Demanda</b>: lo que se va a vender desde hoy hasta que llegue lo que se mande a fabricar (<b>demora</b>) más los <b>${N} meses a cubrir</b>. El mes en curso cuenta solo por los días que quedan.</p>
+      <p><b>Proyección por mes</b>: promedio de dos pronósticos. Uno es el de esta herramienta: promedio de 12 meses sin estacionalidad, por la tendencia y por la estacionalidad. El otro es el Excel de consumos 2027: modelos por familia, cliente por cliente, y bajada a código. Si el código no está en el Excel, o el mes cae fuera de 2027, se usa solo el de esta herramienta.</p>
+      <p><b>Sesgo histórico</b>: las pruebas hacia atrás muestran que los dos pronósticos se quedaron cortos (el Excel, entre 8 y 22 % por debajo de lo vendido). Con la corrección activada, cada pronóstico se multiplica por lo que le faltó en promedio en sus pruebas al horizonte más cercano (3, 6 o 12 meses). El ajuste se limita a −20 % / +35 %.</p>
+      <p><b>Stock de seguridad</b>: cubre que se venda más de lo proyectado. Es z × variación mensual × √(demora + meses), con z = ${fmt(Pm.z, 2)} para el ${P.ns} % de servicio (8, 9 o 19 de cada 20 veces alcanza). Nunca pasa de la mitad de la demanda, así los productos que se venden de a saltos no inflan el plan.</p>
+      <p><b>Deudas</b>: lo que se le debe a clientes según el Sheet de deudas, solo los renglones marcados "Se fabrica".</p>
+      <p><b>Stock</b>: el de producto terminado del MAESTRO, en vivo. <b>OF abiertas</b>: las de PI planificadas, lanzadas o en producción (las planificadas se pueden sacar con el tilde).</p>
+      <p><b>Prioridad</b>: <span class="pill p-red">urgente</span> = lo que hay no cubre la deuda, o se acaba antes de que llegue lo que se mande hoy · <span class="pill p-amb">pronto</span> = se acaba en el mes siguiente a esa llegada · <span class="pill p-gry">planificar</span> = hay que fabricar pero hay margen · <span class="pill p-grn">cubierto</span> = no hace falta fabricar.</p>
+      <p>Los productos inactivos en Stock y MP no se proyectan, solo cuentan sus deudas.</p></div></div>`;
+  }
+  v.innerHTML = ctrl + fuentes + tiles + sub + body;
+  // eventos
+  const re = () => { savePref(); calcular(); render(); };
+  [['plLt', 'lt'], ['plNs', 'ns'], ['plSrc', 'src']].forEach(([id, key]) => $$('#' + id + ' button').forEach(b => b.onclick = () => { P[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; re(); }));
+  $('#plSes').onchange = e => { P.sesgo = e.target.checked; re(); };
+  $('#plOf').onchange = e => { P.ofPlan = e.target.checked; re(); };
+  $('#plLote').onchange = e => { P.lote = Math.max(1, Math.round(+e.target.value || 1)); re(); };
+  $('#plFc').onchange = e => e.target.files[0] && subirFc(e.target.files[0]);
+  $$('#view [data-pv]').forEach(c => c.onclick = () => { PLV = c.dataset.pv; vistaPlan(); });
+  if (PLV === 'prod') {
+    $('#plq').oninput = e => { PLQ = e.target.value; clearTimeout(v._t); v._t = setTimeout(() => { vistaPlan(); const i = $('#plq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }, 250); };
+    $$('#view [data-pf]').forEach(c => c.onclick = () => { PLF = c.dataset.pf; vistaPlan(); });
+    $$('#view th[data-ps]').forEach(t => t.onclick = () => { PLS = { k: t.dataset.ps, d: PLS.k === t.dataset.ps ? -PLS.d : 1 }; vistaPlan(); });
+    $$('#view tr.r').forEach(tr => tr.onclick = () => detallePlan(tr.dataset.k));
+    $('#plx').onclick = () => excelPlan(R);
+  } else if (PLV === 'deu') {
+    $('#plPaste').addEventListener('paste', e => { setTimeout(() => { try { const rows = leerPegado(e.target.value); D.deu = { rows, at: Date.now(), src: 'pegado del Sheet' }; guardarDeu(); toast(`${rows.length} deudas cargadas · ${rows.filter(r => !r.k).length} sin código`); re(); } catch (er) { alert('No se pudo leer lo pegado: ' + er.message); } }, 0); });
+    $$('#view select[data-dk]').forEach(s => s.onchange = () => { const r = deudas()[+s.dataset.dk]; let k = s.value; if (k === '?') { k = norm(prompt('Código del producto (ej. 4LT34012):', r.k || '') || ''); if (!k) return vistaPlan(); } r.k = reemp(k); r.man = 1; guardarDeu(); re(); });
+    $$('#view select[data-de]').forEach(s => s.onchange = () => { const r = deudas()[+s.dataset.de]; r.est = s.value; r.estMan = 1; guardarDeu(); re(); });
+  }
+}
+function detallePlan(k) {
+  const r = M.plan.rows.find(x => x.k === k); if (!r) return; const P = PREF.plan, N = PREF.h, Pm = M.plan;
+  if (r.p) detalle(k); else abrir(`<div class="hint mono">${esc(k)}</div><h2>${esc(r.desc)}</h2><p class="hint">Sin ventas en los 2 años cargados: solo cuenta lo adeudado.</p>`);
+  const ofs = D.of[k] || [], dds = deudas().filter(x => x.k === k);
+  const li = (l, v, s) => `<tr><td>${l}</td><td class="n" style="font-weight:800">${s || ''}${fmt(v)}</td></tr>`;
+  const html = `<div class="card" style="border-color:var(--amber)"><h3>Cuánto fabricar: ${r.fab ? `<span style="color:var(--amber)">${fmt(r.fab)}</span>` : 'nada'} <span class="pill ${PRIO[r.prio][0]}">${PRIO[r.prio][1]}</span></h3>
+    <table class="mt" style="margin-top:6px"><tbody>
+      ${li(`Demanda mientras se fabrica (${P.lt === 0.5 ? '15 días' : P.lt + ' m'})`, r.dL, '+')}${li(`Demanda de los ${N} meses a cubrir (hasta el ${fechaT(Pm.tE)})`, r.dN, '+')}
+      ${li(`Stock de seguridad (${P.ns} %)`, r.ss, '+')}${li('Deudas con clientes (se fabrican)', r.de, '+')}${li('Stock PT (MAESTRO)', r.stock || 0, '−')}${li('OF abiertas en PI', r.of, '−')}
+      <tr><td><b>A fabricar</b>${P.lote > 1 ? ` <span class="hint">(lote mínimo ${P.lote})</span>` : ''}</td><td class="n" style="font-weight:900;color:var(--amber)">${fmt(r.fab)}</td></tr></tbody></table>
+    <p class="hint" style="margin-top:6px">Proyección ${P.src === 'mix' && r.fx ? 'mezcla de esta herramienta y el Excel 2027' : P.src === 'excel' && r.fx ? 'del Excel 2027' : 'de esta herramienta' + (r.fx ? '' : ' (el código no está en el Excel)')}${P.sesgo ? `, corregida por sesgo (×${fmt(Pm.sg.kM, 2)}${r.fx ? ' / ×' + fmt(Pm.sg.kX, 2) : ''})` : ''}. ${r.alc == null ? 'Lo que hay alcanza para más de 2 años.' : r.alc <= Pm.t0 + 0.01 ? '<b>Lo que hay no alcanza ni para las deudas.</b>' : `Lo que hay (stock + OF − deudas) alcanza hasta el <b>${fechaT(r.alc)}</b>.`}</p>
+    ${ofs.length ? `<table class="mt" style="margin-top:6px"><thead><tr><th>OF</th><th>Estado</th><th style="text-align:right">Piezas</th><th>Fin</th></tr></thead><tbody>${ofs.map(o => `<tr style="${ofCuenta(o) ? '' : 'opacity:.5'}"><td>${esc(o.id)}</td><td>${esc(o.st)}</td><td class="n">${fmt(o.q)}</td><td>${esc(o.fin)}</td></tr>`).join('')}</tbody></table>` : ''}
+    ${dds.length ? `<table class="mt" style="margin-top:6px"><thead><tr><th>Deuda del</th><th>Sheet</th><th style="text-align:right">Piezas</th><th>Estado</th></tr></thead><tbody>${dds.map(d => `<tr><td>${esc(d.f)}</td><td>${esc(d.d)}<div class="hint">${esc(d.o)}</div></td><td class="n">${fmt(d.q)}</td><td>${d.est === 'fab' ? 'se fabrica' : d.est === 'compra' ? 'se compra' : 'no se cuenta'}</td></tr>`).join('')}</tbody></table>` : ''}</div>`;
+  const b = $('#dbody'), h2 = b.querySelector('h2'); (h2 ? h2.nextElementSibling : b.firstChild).insertAdjacentHTML('beforebegin', html);
+}
+function excelPlan(R) {
+  if (!window.XLSX) return toast('No se pudo cargar la librería de Excel');
+  const P = PREF.plan, N = PREF.h, wb = XLSX.utils.book_new();
+  const arr = R.slice().sort((a, b) => a.prio - b.prio || b.fab - a.fab);
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(arr.map(r => ({ Codigo: r.k, Descripcion: r.desc, Prioridad: PRIO[r.prio][1], 'A fabricar': r.fab, 'Por mes': +r.mes.toFixed(1), ['Demanda demora (' + P.lt + ' m)']: Math.round(r.dL), ['Demanda ' + N + ' meses']: Math.round(r.dN), 'Stock seguridad': Math.round(r.ss), Deuda: r.de, 'Stock PT': r.stock ?? '', 'En OF': r.of, 'Alcanza hasta': r.alc == null ? '+2 años' : fechaT(r.alc), Activo: r.act ? 'si' : 'no', 'En Excel 2027': r.fx ? 'si' : 'no' }))), 'Plan');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(deudas().map(d => ({ Fecha: d.f, Descripcion: d.d, Deuda: d.q, Caja: d.c, Entrega: d.e, Observaciones: d.o, Codigo: d.k || '', Estado: d.est }))), 'Deudas');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['Parámetro', 'Valor'], ['Meses a cubrir', N], ['Demora en fabricar (meses)', P.lt], ['Nivel de servicio %', P.ns], ['Proyección', P.src], ['Corrección de sesgo', P.sesgo ? 'si' : 'no'], ['Factor esta herramienta', +M.plan.sg.kM.toFixed(3)], ['Factor Excel 2027', +M.plan.sg.kX.toFixed(3)], ['Contar OF planificadas', P.ofPlan ? 'si' : 'no'], ['Lote mínimo', P.lote], ['Cubre hasta', fechaT(M.plan.tE)]]), 'Parametros');
+  XLSX.writeFile(wb, `Plan_fabricacion_${N}m_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
 // ═══════════════ detalle ═══════════════
@@ -688,7 +1017,7 @@ $('#grpSel').onchange = e => { PREF.grp = e.target.value; savePref(); render(); 
 $$('#tabs .tab').forEach(t => t.onclick = () => { TAB = t.dataset.t; PREF.tab = TAB === 'up' ? 'prod' : TAB; savePref(); render(); });
 const _r = render; render = function () { infoLinea(); _r(); };
 (async () => {
-  await cargar();
+  await cargar(); await cargarPlan();
   if (!D.v || !D.v.m) { $('#info').textContent = 'Todavía no hay ventas en la nube.'; $('#app').style.display = 'block'; TAB = 'up'; M = { meses: [], T: 0, prods: [], G: {}, S: [], Sr: Array(12).fill(1), tot: [], fut: [{ y: 2026, m: 0 }], H: 6 }; vista([]); return; }
   calcular(); $('#app').style.display = 'block'; render(); escucharStock();
 })();
