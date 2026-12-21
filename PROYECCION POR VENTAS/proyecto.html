@@ -716,7 +716,7 @@ function leerPegado(txt) {
   else if (L[0].length < 3) throw new Error('pegá las columnas FECHA a OBSERVACIONES (A a F)');
   const prev = {}; for (const r of deudas()) prev[r.f + '|' + r.d] = r;
   const out = [];
-  for (const r of L.slice(ini)) { const v = col.map(i => i >= 0 ? r[i] : ''); const x = filaDeu(v, prev); if (!x.d || !(x.q > 0)) continue; out.push(x); }
+  for (const r of L.slice(ini)) { const v = col.map(i => i >= 0 ? r[i] : ''); if (/entregad/i.test(v[5] + ' ' + (r[col[5] + 1] || ''))) continue; const x = filaDeu(v, prev); if (!x.d || !(x.q > 0)) continue; out.push(x); }
   if (!out.length) throw new Error('no encontré filas con descripción y deuda');
   return out;
 }
@@ -838,7 +838,7 @@ function vistaPlan() {
       <p class="hint" style="margin-top:8px">${fmt(arr.length)} productos${arr.length > 600 ? ' (se ven los primeros 600; el Excel trae todos)' : ''}. Tocá uno para ver de dónde sale el número.</p>`;
   } else if (PLV === 'deu') {
     const rs = deudas();
-    body = `<div class="card"><h3>Pegar el Sheet de deudas</h3><div class="sub">En el Sheet <b>DEUDAS · PRODUCTO TERMINADO</b>, con el filtro puesto (solo lo pendiente), seleccioná de la columna A a la F con los títulos, copiá (Ctrl+C) y pegá acá (Ctrl+V). Se busca el código de cada descripción; si alguno quedó mal o vacío, corregilo en la tabla.</div>
+    body = `<div class="card"><h3>Pegar el Sheet de deudas</h3><div class="sub">En el Sheet <b>DEUDAS · PRODUCTO TERMINADO</b> seleccioná de la columna A a la G con los títulos (las filas ENTREGADO se descartan solas), copiá (Ctrl+C) y pegá acá (Ctrl+V). Se busca el código de cada descripción; si alguno quedó mal o vacío, corregilo en la tabla.</div>
         <textarea id="plPaste" rows="3" style="width:100%;margin-top:8px;font:inherit;font-size:12.5px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--text);padding:8px" placeholder="Pegá acá las filas del Sheet…" aria-label="Pegar filas del Sheet de deudas"></textarea></div>
       <div class="tw"><table><thead><tr><th>Fecha</th><th>Descripción en el Sheet</th><th class="n">Deuda</th><th>Caja</th><th>Observaciones</th><th>Código</th><th>¿Se fabrica?</th></tr></thead><tbody>
       ${rs.map((r, i) => { const pp = r.k ? (M.prods.find(p => p.k === r.k) || null) : null, dsc = r.k ? (pp && pp.desc) || (D.prod[r.k] && D.prod[r.k][1]) || D.stkDesc[r.k] || '' : '';
